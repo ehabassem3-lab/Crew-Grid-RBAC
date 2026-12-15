@@ -104,6 +104,8 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     // Testing
     testImplementation(libs.junit)
+    implementation(libs.androidx.compose.material.icons.extended)
+
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

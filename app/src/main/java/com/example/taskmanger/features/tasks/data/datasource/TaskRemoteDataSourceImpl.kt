@@ -1,0 +1,147 @@
+package com.example.taskmanger.features.tasks.data.datasource
+
+import com.example.taskmanger.features.tasks.data.models.TaskModel
+import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
+import com.example.taskmanger.features.utilities.Resources
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
+import javax.inject.Inject
+
+class TaskRemoteDataSourceImpl @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : TaskRemoteDataSource {
+
+    private val tasksCollection
+        get() = firestore.collection("tasks")
+
+    override suspend fun createTask(
+        task: TaskModel
+    ): Resources<TaskModel> {
+        return try {
+            val document = tasksCollection.document()
+
+            val taskData = task.toMap().toMutableMap().apply {
+                put("taskId", document.id)
+                put("createdAt", FieldValue.serverTimestamp())
+            }
+
+            document.set(taskData).await()
+
+            val savedTask = task.copy(
+                taskId = document.id
+            )
+
+            Resources.Success(savedTask)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message ?: "Failed to create task"
+            )
+        }
+    }
+
+    override fun observeMyTasks(
+        userId: String
+    ): Flow<Resources<List<TaskModel>>> = callbackFlow {
+
+        val listener: ListenerRegistration =
+            tasksCollection
+                .whereEqualTo("assignedTo", userId)
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        trySend(
+                            Resources.Error(
+                                exception = error,
+                                message = error.message
+                                    ?: "Failed to load your tasks"
+                            )
+                        )
+                        return@addSnapshotListener
+                    }
+
+                    if (snapshot != null) {
+                        val tasks = snapshot.documents.map { document ->
+                            TaskModel.fromMap(
+                                map = document.data ?: emptyMap(),
+                                documentId = document.id
+                            )
+                        }
+
+                        trySend(Resources.Success(tasks))
+                    }
+                }
+
+        awaitClose {
+            listener.remove()
+        }
+    }
+
+    override fun observeDepartmentTasks(
+        departmentId: String
+    ): Flow<Resources<List<TaskModel>>> = callbackFlow {
+
+        val listener: ListenerRegistration =
+            tasksCollection
+                .whereEqualTo("departmentId", departmentId)
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        trySend(
+                            Resources.Error(
+                                exception = error,
+                                message = error.message
+                                    ?: "Failed to load department tasks"
+                            )
+                        )
+                        return@addSnapshotListener
+                    }
+
+                    if (snapshot != null) {
+                        val tasks = snapshot.documents.map { document ->
+                            TaskModel.fromMap(
+                                map = document.data ?: emptyMap(),
+                                documentId = document.id
+                            )
+                        }
+
+                        trySend(Resources.Success(tasks))
+                    }
+                }
+
+        awaitClose {
+            listener.remove()
+        }
+    }
+
+    override suspend fun updateTaskStatus(
+        taskId: String,
+        status: TaskStatus
+    ): Resources<Unit> {
+        return try {
+            tasksCollection
+                .document(taskId)
+                .update("status", status.name)
+                .await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message ?: "Failed to update task status"
+            )
+        }
+    }
+}

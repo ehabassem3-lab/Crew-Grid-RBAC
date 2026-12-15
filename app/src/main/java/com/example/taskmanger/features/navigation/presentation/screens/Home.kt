@@ -1,4 +1,5 @@
-package com.example.taskmanger.features.manger.presentation.screens
+package com.example.taskmanger.features.navigation.presentation.screens
+
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn

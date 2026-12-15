@@ -17,7 +17,7 @@ import com.example.taskmanger.features.auth.presentation.screens.LoginScreen
 import com.example.taskmanger.features.auth.presentation.screens.RegisterScreen
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
-import com.example.taskmanger.features.manger.presentation.screens.HomeScreen
+import com.example.taskmanger.features.navigation.presentation.AppMainScreen
 import com.example.taskmanger.features.utilities.Resources
 
 @Composable
@@ -28,14 +28,12 @@ fun AppNavigation(
     val navController = rememberNavController()
     val state by authViewModel.state.collectAsStateWithLifecycle()
 
-    // splashFinished: the intro animation has played
-    // routed: we already left the splash (the first decision has been made)
+
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var routed by rememberSaveable { mutableStateOf(false) }
 
     val isLoading = state.user is Resources.Loading
 
-    // 1) First decision: runs once, when the animation is done AND auth isn't loading.
     LaunchedEffect(splashFinished, isLoading) {
         if (splashFinished && !isLoading && !routed) {
             routed = true
@@ -104,9 +102,11 @@ fun AppNavigation(
         }
 
         composable<AppRoutes.Home> {
-            HomeScreen(
+            AppMainScreen(
                 state = state,
-                onLogout = { authViewModel.doAction(AuthEvent.Logout) }
+                onLogout = {
+                    authViewModel.doAction(AuthEvent.Logout)
+                }
             )
         }
     }
