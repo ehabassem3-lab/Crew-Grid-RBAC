@@ -25,38 +25,52 @@ fun AppNavigation(
     modifier: Modifier = Modifier,
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
+
     val navController = rememberNavController()
     val state by authViewModel.state.collectAsStateWithLifecycle()
 
+    var splashFinished by rememberSaveable {
+        mutableStateOf(false)
+    }
 
-    var splashFinished by rememberSaveable { mutableStateOf(false) }
-    var routed by rememberSaveable { mutableStateOf(false) }
+    var routed by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     val isLoading = state.user is Resources.Loading
 
     LaunchedEffect(splashFinished, isLoading) {
+
         if (splashFinished && !isLoading && !routed) {
+
             routed = true
 
-            val destination = if ((state.user as? Resources.Success)?.data != null) {
+            val destination = if (
+                (state.user as? Resources.Success)?.data != null
+            ) {
                 AppRoutes.Home
             } else {
                 AppRoutes.Login
             }
 
             navController.navigate(destination) {
-                popUpTo<AppRoutes.Splash> { inclusive = true }
+                popUpTo<AppRoutes.Splash> {
+                    inclusive = true
+                }
                 launchSingleTop = true
             }
         }
     }
 
-    // 2) After that: react to login / logout like before.
+    // React to login and logout.
     LaunchedEffect(state.user) {
+
         if (!routed) return@LaunchedEffect
 
         when (val result = state.user) {
+
             is Resources.Success -> {
+
                 val destination = if (result.data != null) {
                     AppRoutes.Home
                 } else {
@@ -64,7 +78,9 @@ fun AppNavigation(
                 }
 
                 navController.navigate(destination) {
-                    popUpTo(navController.graph.id) { inclusive = false }
+                    popUpTo(navController.graph.id) {
+                        inclusive = false
+                    }
                     launchSingleTop = true
                 }
             }
@@ -82,14 +98,20 @@ fun AppNavigation(
     ) {
 
         composable<AppRoutes.Splash> {
-            SplashScreen(onFinished = { splashFinished = true })
+            SplashScreen(
+                onFinished = {
+                    splashFinished = true
+                }
+            )
         }
 
         composable<AppRoutes.Login> {
             LoginScreen(
                 state = state,
                 onAction = authViewModel::doAction,
-                onNavigateToRegister = { navController.navigate(AppRoutes.Register) }
+                onNavigateToRegister = {
+                    navController.navigate(AppRoutes.Register)
+                }
             )
         }
 
@@ -97,7 +119,9 @@ fun AppNavigation(
             RegisterScreen(
                 state = state,
                 onAction = authViewModel::doAction,
-                onNavigateToLogin = { navController.popBackStack() }
+                onNavigateToLogin = {
+                    navController.popBackStack()
+                }
             )
         }
 

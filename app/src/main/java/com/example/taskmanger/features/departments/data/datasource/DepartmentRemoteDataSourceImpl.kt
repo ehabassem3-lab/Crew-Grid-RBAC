@@ -90,4 +90,43 @@ class DepartmentRemoteDataSourceImpl @Inject constructor(
                 registration.remove()
             }
         }
+
+
+    override suspend fun getManagerDepartment(
+        managerId: String
+    ): Resources<DepartmentModel> {
+
+        return try {
+
+            if (managerId.isBlank()) {
+                throw IllegalArgumentException("Manager ID cannot be empty")
+            }
+
+            val snapshot = departmentsCollection
+                .whereEqualTo("managerId", managerId)
+                .limit(1)
+                .get()
+                .await()
+
+            val document = snapshot.documents.firstOrNull()
+                ?: throw Exception("No department assigned to this manager")
+
+            val data = document.data
+                ?: throw Exception("Department data not found")
+
+            val department = DepartmentModel.fromMap(
+                document.id,
+                data
+            )
+
+            Resources.Success(department)
+
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to load manager department"
+            )
+        }
+    }
+
 }

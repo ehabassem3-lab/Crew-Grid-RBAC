@@ -8,6 +8,15 @@ sealed class AppRoutes {
     data object Splash : AppRoutes()
 
     @Serializable
+    data object DirectorDashboard : AppRoutes()
+
+    @Serializable
+    data object ManagerDashboard : AppRoutes()
+
+    @Serializable
+    data object EmployeeDashboard : AppRoutes()
+
+    @Serializable
     data object Login : AppRoutes()
 
     @Serializable

@@ -14,4 +14,8 @@ interface DepartmentRepository {
     suspend fun getDepartments(): Resources<List<DepartmentEntity>>
 
     fun observeDepartments(): Flow<Resources<List<DepartmentEntity>>>
+
+    suspend fun getManagerDepartment(
+        managerId: String
+    ): Resources<DepartmentEntity>
 }

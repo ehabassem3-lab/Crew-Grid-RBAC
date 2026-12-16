@@ -21,6 +21,7 @@ class DepartmentRepositoryImpl @Inject constructor(
 
     override suspend fun getDepartments(): Resources<List<DepartmentEntity>> {
         return when (val result = remoteDataSource.getDepartments()) {
+
             is Resources.Success -> Resources.Success(
                 result.data?.map { it.toEntity() } ?: emptyList()
             )
@@ -33,7 +34,9 @@ class DepartmentRepositoryImpl @Inject constructor(
 
     override fun observeDepartments(): Flow<Resources<List<DepartmentEntity>>> {
         return remoteDataSource.observeDepartments().map { result ->
+
             when (result) {
+
                 is Resources.Success -> Resources.Success(
                     result.data?.map { it.toEntity() } ?: emptyList()
                 )
@@ -42,6 +45,24 @@ class DepartmentRepositoryImpl @Inject constructor(
                 Resources.Loading -> Resources.Loading
                 Resources.Idle -> Resources.Idle
             }
+        }
+    }
+
+    override suspend fun getManagerDepartment(
+        managerId: String
+    ): Resources<DepartmentEntity> {
+
+        return when (
+            val result = remoteDataSource.getManagerDepartment(managerId)
+        ) {
+
+            is Resources.Success -> Resources.Success(
+                result.data?.toEntity()
+            )
+
+            is Resources.Error -> result
+            Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
         }
     }
 }

@@ -190,5 +190,52 @@ class AuthRepositoryImpl @Inject constructor(
             departmentId = departmentId
         )
     }
+    // =====================================
+// EMPLOYEE MANAGEMENT
+// =====================================
+
+    override suspend fun getAvailableEmployees():
+            Resources<List<UserEntity>> {
+
+        return when (
+            val result = userRemoteDataSource.getAvailableEmployees()
+        ) {
+            is Resources.Success -> Resources.Success(
+                result.data?.map { it.toEntity() } ?: emptyList()
+            )
+
+            is Resources.Error -> result
+            Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
+        }
+    }
+
+    override suspend fun getDepartmentEmployees(
+        departmentId: String
+    ): Resources<List<UserEntity>> {
+
+        return when (
+            val result = userRemoteDataSource.getDepartmentEmployees(departmentId)
+        ) {
+            is Resources.Success -> Resources.Success(
+                result.data?.map { it.toEntity() } ?: emptyList()
+            )
+
+            is Resources.Error -> result
+            Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
+        }
+    }
+
+    override suspend fun assignEmployeeToDepartment(
+        employeeId: String,
+        departmentId: String
+    ): Resources<Unit> {
+
+        return userRemoteDataSource.assignEmployeeToDepartment(
+            employeeId = employeeId,
+            departmentId = departmentId
+        )
+    }
 
 }
