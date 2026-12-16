@@ -1,6 +1,7 @@
 package com.example.taskmanger.features.auth.data.datasource
 
 import com.example.taskmanger.features.auth.data.models.UserModel
+import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.utilities.Resources
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -20,27 +21,26 @@ class UserRemoteDataSourceImpl @Inject constructor(
 
         return try {
 
-            // All newly registered users start as EMPLOYEE.
-            val newUser = user.copy(
-                role = "EMPLOYEE",
+            val employee = user.copy(
+                role = UserRole.EMPLOYEE.name,
                 departmentId = null
             )
 
             val userData = mapOf(
-                "uid" to newUser.uid,
-                "name" to newUser.name,
-                "email" to newUser.email,
-                "role" to newUser.role,
-                "departmentId" to newUser.departmentId,
+                "uid" to employee.uid,
+                "name" to employee.name,
+                "email" to employee.email,
+                "role" to employee.role,
+                "departmentId" to employee.departmentId,
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
             usersCollection
-                .document(newUser.uid)
+                .document(employee.uid)
                 .set(userData)
                 .await()
 
-            Resources.Success(newUser)
+            Resources.Success(employee)
 
         } catch (e: CancellationException) {
             throw e
@@ -74,6 +74,89 @@ class UserRemoteDataSourceImpl @Inject constructor(
             throw e
         } catch (e: Exception) {
             Resources.Error(e)
+        }
+    }
+
+    override suspend fun getAvailableManagerCandidates(): Resources<List<UserModel>> {
+        return try {
+            val snapshot = firestore.collection("users")
+                .whereEqualTo("role", UserRole.EMPLOYEE.name)
+                .whereEqualTo("departmentId", null)
+                .get()
+                .await()
+
+            val users = snapshot.documents.mapNotNull { document ->
+                document.data?.let { data ->
+                    UserModel.fromMap(data)
+                }
+            }.sortedBy { it.name.lowercase() }
+
+            Resources.Success(users)
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to load available employees"
+            )
+        }
+    }
+
+    override suspend fun assignManagerToDepartment(
+        managerId: String,
+        departmentId: String
+    ): Resources<Unit> {
+        return try {
+            val userRef = firestore.collection("users").document(managerId)
+            val departmentRef = firestore.collection("departments").document(departmentId)
+
+            firestore.runTransaction { transaction ->
+
+                val userSnapshot = transaction.get(userRef)
+                val departmentSnapshot = transaction.get(departmentRef)
+
+                if (!userSnapshot.exists()) {
+                    throw Exception("User does not exist")
+                }
+
+                if (!departmentSnapshot.exists()) {
+                    throw Exception("Department does not exist")
+                }
+
+                val role = userSnapshot.getString("role")
+                val currentDepartmentId = userSnapshot.getString("departmentId")
+                val currentManagerId = departmentSnapshot.getString("managerId")
+
+                if (role != UserRole.EMPLOYEE.name || currentDepartmentId != null) {
+                    throw Exception("This user is not available for manager assignment")
+                }
+
+                if (currentManagerId != null) {
+                    throw Exception("This department already has a manager")
+                }
+
+                transaction.update(
+                    userRef,
+                    mapOf(
+                        "role" to UserRole.MANAGER.name,
+                        "departmentId" to departmentId
+                    )
+                )
+
+                transaction.update(
+                    departmentRef,
+                    "managerId",
+                    managerId
+                )
+
+                Unit
+            }.await()
+
+            Resources.Success(Unit)
+
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to assign manager"
+            )
         }
     }
 }

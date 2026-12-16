@@ -142,7 +142,7 @@ class AuthRepositoryImpl @Inject constructor(
             }
     }
 
-    // GET USER PROFILE AND DIRECTOR CLAIM
+
     private suspend fun getUserEntity(
         uid: String
     ): Resources<UserEntity> {
@@ -158,26 +158,7 @@ class AuthRepositoryImpl @Inject constructor(
                         Exception("User profile is empty")
                     )
 
-                when (
-                    val directorResult =
-                        authRemoteDataSource.isDirector()
-                ) {
-
-                    is Resources.Success -> {
-
-                        Resources.Success(
-                            userModel.toEntity().copy(
-                                isDirector = directorResult.data ?: false
-                            )
-                        )
-                    }
-
-                    is Resources.Error -> directorResult
-
-                    Resources.Loading -> Resources.Loading
-
-                    Resources.Idle -> Resources.Idle
-                }
+                Resources.Success(userModel.toEntity())
             }
 
             is Resources.Error -> profileResult
@@ -187,4 +168,27 @@ class AuthRepositoryImpl @Inject constructor(
             Resources.Idle -> Resources.Idle
         }
     }
+
+    override suspend fun getAvailableManagerCandidates(): Resources<List<UserEntity>> {
+        return when (val result = userRemoteDataSource.getAvailableManagerCandidates()) {
+            is Resources.Success -> Resources.Success(
+                result.data?.map { it.toEntity() } ?: emptyList()
+            )
+
+            is Resources.Error -> result
+            Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
+        }
+    }
+
+    override suspend fun assignManagerToDepartment(
+        managerId: String,
+        departmentId: String
+    ): Resources<Unit> {
+        return userRemoteDataSource.assignManagerToDepartment(
+            managerId = managerId,
+            departmentId = departmentId
+        )
+    }
+
 }

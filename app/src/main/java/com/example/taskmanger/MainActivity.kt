@@ -12,7 +12,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()          // must be first
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         setContent {
             TaskMangerTheme {
