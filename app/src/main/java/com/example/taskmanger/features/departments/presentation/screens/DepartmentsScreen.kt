@@ -62,9 +62,6 @@ fun DepartmentsScreen(
         mutableStateOf<DepartmentEntity?>(null)
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.doAction(DepartmentEvent.ObserveDepartments)
-    }
 
     LaunchedEffect(managerState.successMessage) {
         if (managerState.successMessage != null) {

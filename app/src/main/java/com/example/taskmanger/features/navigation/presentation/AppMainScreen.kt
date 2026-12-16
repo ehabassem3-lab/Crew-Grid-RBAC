@@ -13,14 +13,15 @@ import androidx.compose.ui.Modifier
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
 import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
+import com.example.taskmanger.features.departments.presentation.screens.ManagerDashboardScreen
 import com.example.taskmanger.features.director.presentation.screens.DirectorDashboardScreen
 import com.example.taskmanger.features.navigation.presentation.components.AppBottomBar
 import com.example.taskmanger.features.navigation.presentation.screens.EmployeeHomeScreen
 import com.example.taskmanger.features.navigation.presentation.screens.HomeScreen
-import com.example.taskmanger.features.navigation.presentation.screens.ManagerDashboardScreen
 import com.example.taskmanger.features.navigation.presentation.screens.TasksScreen
 import com.example.taskmanger.features.navigation.presentation.screens.TeamScreen
 import com.example.taskmanger.features.navigation.presentation.screens.NotificationsScreen
+import com.example.taskmanger.features.team.presentation.screens.EmployeeManagementScreen
 import com.example.taskmanger.features.utilities.Resources
 
 @Composable
@@ -105,7 +106,7 @@ fun AppMainScreen(
                 }
 
                 "dashboard" -> {
-                    ManagerDashboardScreen(name = user.name)
+                    ManagerDashboardScreen()
                 }
 
                 "tasks" -> {
@@ -113,7 +114,7 @@ fun AppMainScreen(
                 }
 
                 "team" -> {
-                    TeamScreen()
+                    EmployeeManagementScreen()
                 }
 
                 "notifications" -> {

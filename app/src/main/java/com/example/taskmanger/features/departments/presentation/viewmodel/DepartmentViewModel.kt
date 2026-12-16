@@ -21,6 +21,11 @@ class DepartmentViewModel @Inject constructor(
     private val observeDepartmentsUseCase: ObserveDepartmentsUseCase
 ) : ViewModel() {
 
+    init {
+
+        doAction(DepartmentEvent.ObserveDepartments)
+    }
+
     private val _state = MutableStateFlow(DepartmentState())
     val state: StateFlow<DepartmentState> = _state.asStateFlow()
 

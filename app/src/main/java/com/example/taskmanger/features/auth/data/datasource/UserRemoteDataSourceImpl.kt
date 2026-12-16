@@ -14,13 +14,12 @@ class UserRemoteDataSourceImpl @Inject constructor(
 ) : UserRemoteDataSource {
 
     private val usersCollection = firestore.collection("users")
+    private val departmentsCollection = firestore.collection("departments")
 
     override suspend fun createUser(
         user: UserModel
     ): Resources<UserModel> {
-
         return try {
-
             val employee = user.copy(
                 role = UserRole.EMPLOYEE.name,
                 departmentId = null
@@ -52,9 +51,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
     override suspend fun getUser(
         uid: String
     ): Resources<UserModel> {
-
         return try {
-
             val document = usersCollection
                 .document(uid)
                 .get()
@@ -65,7 +62,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
             }
 
             val user = UserModel.fromMap(
-                document.data ?: emptyMap()
+                (document.data ?: emptyMap()) + ("uid" to document.id)
             )
 
             Resources.Success(user)
@@ -77,25 +74,35 @@ class UserRemoteDataSourceImpl @Inject constructor(
         }
     }
 
-    override suspend fun getAvailableManagerCandidates(): Resources<List<UserModel>> {
+    // =====================================
+    // MANAGER CANDIDATES
+    // =====================================
+
+    override suspend fun getAvailableManagerCandidates():
+            Resources<List<UserModel>> {
         return try {
-            val snapshot = firestore.collection("users")
+            val snapshot = usersCollection
                 .whereEqualTo("role", UserRole.EMPLOYEE.name)
                 .whereEqualTo("departmentId", null)
                 .get()
                 .await()
 
-            val users = snapshot.documents.mapNotNull { document ->
-                document.data?.let { data ->
-                    UserModel.fromMap(data)
+            val users = snapshot.documents
+                .mapNotNull { document ->
+                    document.data?.let { data ->
+                        UserModel.fromMap(data + ("uid" to document.id))
+                    }
                 }
-            }.sortedBy { it.name.lowercase() }
+                .sortedBy { it.name.lowercase() }
 
             Resources.Success(users)
+
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Resources.Error(
                 e,
-                e.message ?: "Failed to load available employees"
+                e.message ?: "Failed to load available manager candidates"
             )
         }
     }
@@ -105,8 +112,8 @@ class UserRemoteDataSourceImpl @Inject constructor(
         departmentId: String
     ): Resources<Unit> {
         return try {
-            val userRef = firestore.collection("users").document(managerId)
-            val departmentRef = firestore.collection("departments").document(departmentId)
+            val userRef = usersCollection.document(managerId)
+            val departmentRef = departmentsCollection.document(departmentId)
 
             firestore.runTransaction { transaction ->
 
@@ -122,11 +129,18 @@ class UserRemoteDataSourceImpl @Inject constructor(
                 }
 
                 val role = userSnapshot.getString("role")
-                val currentDepartmentId = userSnapshot.getString("departmentId")
-                val currentManagerId = departmentSnapshot.getString("managerId")
+                val currentDepartmentId =
+                    userSnapshot.getString("departmentId")
+                val currentManagerId =
+                    departmentSnapshot.getString("managerId")
 
-                if (role != UserRole.EMPLOYEE.name || currentDepartmentId != null) {
-                    throw Exception("This user is not available for manager assignment")
+                if (
+                    role != UserRole.EMPLOYEE.name ||
+                    currentDepartmentId != null
+                ) {
+                    throw Exception(
+                        "This user is not available for manager assignment"
+                    )
                 }
 
                 if (currentManagerId != null) {
@@ -152,10 +166,151 @@ class UserRemoteDataSourceImpl @Inject constructor(
 
             Resources.Success(Unit)
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Resources.Error(
                 e,
                 e.message ?: "Failed to assign manager"
+            )
+        }
+    }
+
+    // =====================================
+    // AVAILABLE EMPLOYEES
+    // =====================================
+
+    override suspend fun getAvailableEmployees():
+            Resources<List<UserModel>> {
+        return try {
+            val snapshot = usersCollection
+                .whereEqualTo("role", UserRole.EMPLOYEE.name)
+                .whereEqualTo("departmentId", null)
+                .get()
+                .await()
+
+            val employees = snapshot.documents
+                .mapNotNull { document ->
+                    document.data?.let { data ->
+                        UserModel.fromMap(data + ("uid" to document.id))
+                    }
+                }
+                .sortedBy { it.name.lowercase() }
+
+            Resources.Success(employees)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to load available employees"
+            )
+        }
+    }
+
+    // =====================================
+    // DEPARTMENT EMPLOYEES
+    // =====================================
+
+    override suspend fun getDepartmentEmployees(
+        departmentId: String
+    ): Resources<List<UserModel>> {
+        return try {
+            if (departmentId.isBlank()) {
+                throw IllegalArgumentException("Department ID cannot be empty")
+            }
+
+            val snapshot = usersCollection
+                .whereEqualTo("role", UserRole.EMPLOYEE.name)
+                .whereEqualTo("departmentId", departmentId)
+                .get()
+                .await()
+
+            val employees = snapshot.documents
+                .mapNotNull { document ->
+                    document.data?.let { data ->
+                        UserModel.fromMap(data + ("uid" to document.id))
+                    }
+                }
+                .sortedBy { it.name.lowercase() }
+
+            Resources.Success(employees)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to load department employees"
+            )
+        }
+    }
+
+    // =====================================
+    // ASSIGN EMPLOYEE TO DEPARTMENT
+    // =====================================
+
+    override suspend fun assignEmployeeToDepartment(
+        employeeId: String,
+        departmentId: String
+    ): Resources<Unit> {
+        return try {
+            if (employeeId.isBlank() || departmentId.isBlank()) {
+                throw IllegalArgumentException(
+                    "Employee ID and department ID cannot be empty"
+                )
+            }
+
+            val employeeRef = usersCollection.document(employeeId)
+            val departmentRef = departmentsCollection.document(departmentId)
+
+            firestore.runTransaction { transaction ->
+
+                val employeeSnapshot = transaction.get(employeeRef)
+                val departmentSnapshot = transaction.get(departmentRef)
+
+                if (!employeeSnapshot.exists()) {
+                    throw Exception("Employee does not exist")
+                }
+
+                if (!departmentSnapshot.exists()) {
+                    throw Exception("Department does not exist")
+                }
+
+                val role = employeeSnapshot.getString("role")
+                val currentDepartmentId =
+                    employeeSnapshot.getString("departmentId")
+
+                if (role != UserRole.EMPLOYEE.name) {
+                    throw Exception("This user is not an employee")
+                }
+
+                if (currentDepartmentId != null) {
+                    throw Exception(
+                        "This employee already belongs to a department"
+                    )
+                }
+
+                // Only update departmentId.
+                // The employee role remains EMPLOYEE.
+                transaction.update(
+                    employeeRef,
+                    "departmentId",
+                    departmentId
+                )
+
+                Unit
+            }.await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to assign employee"
             )
         }
     }

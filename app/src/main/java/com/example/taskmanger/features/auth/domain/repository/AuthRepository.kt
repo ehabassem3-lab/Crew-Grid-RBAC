@@ -26,4 +26,15 @@ interface AuthRepository {
         managerId: String,
         departmentId: String
     ): Resources<Unit>
+
+    suspend fun getAvailableEmployees(): Resources<List<UserEntity>>
+
+    suspend fun getDepartmentEmployees(
+        departmentId: String
+    ): Resources<List<UserEntity>>
+
+    suspend fun assignEmployeeToDepartment(
+        employeeId: String,
+        departmentId: String
+    ): Resources<Unit>
 }
