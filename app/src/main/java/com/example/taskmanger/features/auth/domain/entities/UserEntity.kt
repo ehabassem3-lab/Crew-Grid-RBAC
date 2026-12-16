@@ -5,6 +5,8 @@ data class UserEntity(
     val name: String,
     val email: String,
     val role: UserRole = UserRole.EMPLOYEE,
-    val departmentId: String? = null,
-    val isDirector: Boolean = false
-)
+    val departmentId: String? = null
+) {
+    val isDirector: Boolean
+        get() = role == UserRole.DIRECTOR
+}

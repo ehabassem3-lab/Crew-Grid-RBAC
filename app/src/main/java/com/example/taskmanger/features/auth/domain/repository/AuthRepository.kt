@@ -20,4 +20,10 @@ interface AuthRepository {
     suspend fun logout(): Resources<Unit>
 
     fun observeAuthState(): Flow<Resources<UserEntity?>>
+    suspend fun getAvailableManagerCandidates(): Resources<List<UserEntity>>
+
+    suspend fun assignManagerToDepartment(
+        managerId: String,
+        departmentId: String
+    ): Resources<Unit>
 }

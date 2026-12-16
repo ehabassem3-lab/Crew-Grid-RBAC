@@ -12,4 +12,11 @@ interface UserRemoteDataSource {
     suspend fun getUser(
         uid: String
     ): Resources<UserModel>
+
+    suspend fun getAvailableManagerCandidates(): Resources<List<UserModel>>
+
+    suspend fun assignManagerToDepartment(
+        managerId: String,
+        departmentId: String
+    ): Resources<Unit>
 }
