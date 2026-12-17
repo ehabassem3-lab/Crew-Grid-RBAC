@@ -27,12 +27,15 @@ class TaskRepositoryImpl @Inject constructor(
             departmentId = task.departmentId,
             status = task.status.name,
             createdAt = task.createdAt,
-            dueDate = task.dueDate
+            dueDate = task.dueDate,
+            completionRequestStatus = task.completionRequestStatus.name,
+            completionRequestedAt = task.completionRequestedAt,
+            reviewedAt = task.reviewedAt,
+            reviewedBy = task.reviewedBy,
+            managerComment = task.managerComment
         )
 
-        return when (
-            val result = remoteDataSource.createTask(model)
-        ) {
+        return when (val result = remoteDataSource.createTask(model)) {
             is Resources.Success -> {
                 Resources.Success(result.data?.toEntity())
             }
@@ -86,5 +89,25 @@ class TaskRepositoryImpl @Inject constructor(
         status: TaskStatus
     ): Resources<Unit> {
         return remoteDataSource.updateTaskStatus(taskId, status)
+    }
+
+    override suspend fun requestTaskCompletion(
+        taskId: String
+    ): Resources<Unit> {
+        return remoteDataSource.requestTaskCompletion(taskId)
+    }
+
+    override suspend fun reviewTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        managerId: String,
+        comment: String?
+    ): Resources<Unit> {
+        return remoteDataSource.reviewTaskCompletion(
+            taskId = taskId,
+            approved = approved,
+            managerId = managerId,
+            comment = comment
+        )
     }
 }

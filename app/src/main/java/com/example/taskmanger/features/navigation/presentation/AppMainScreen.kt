@@ -18,9 +18,9 @@ import com.example.taskmanger.features.director.presentation.screens.DirectorDas
 import com.example.taskmanger.features.navigation.presentation.components.AppBottomBar
 import com.example.taskmanger.features.navigation.presentation.screens.EmployeeHomeScreen
 import com.example.taskmanger.features.navigation.presentation.screens.HomeScreen
-import com.example.taskmanger.features.navigation.presentation.screens.TasksScreen
 import com.example.taskmanger.features.navigation.presentation.screens.TeamScreen
 import com.example.taskmanger.features.navigation.presentation.screens.NotificationsScreen
+import com.example.taskmanger.features.tasks.presentation.screens.TasksScreen
 import com.example.taskmanger.features.team.presentation.screens.EmployeeManagementScreen
 import com.example.taskmanger.features.utilities.Resources
 

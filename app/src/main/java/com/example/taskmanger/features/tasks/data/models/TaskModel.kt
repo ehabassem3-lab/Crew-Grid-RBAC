@@ -1,5 +1,6 @@
 package com.example.taskmanger.features.tasks.data.models
 
+import com.example.taskmanger.features.tasks.domain.entities.CompletionRequestStatus
 import com.example.taskmanger.features.tasks.domain.entities.TaskEntity
 import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.google.firebase.Timestamp
@@ -13,7 +14,16 @@ data class TaskModel(
     val departmentId: String = "",
     val status: String = "PENDING",
     val createdAt: Long = 0L,
-    val dueDate: Long? = null
+    val dueDate: Long? = null,
+
+    // Completion request
+    val completionRequestStatus: String = "NONE",
+    val completionRequestedAt: Long? = null,
+
+    // Manager review
+    val reviewedAt: Long? = null,
+    val reviewedBy: String? = null,
+    val managerComment: String? = null
 ) {
 
     fun toEntity(): TaskEntity {
@@ -24,11 +34,22 @@ data class TaskModel(
             assignedTo = assignedTo,
             assignedBy = assignedBy,
             departmentId = departmentId,
+
             status = runCatching {
                 TaskStatus.valueOf(status)
             }.getOrDefault(TaskStatus.PENDING),
+
             createdAt = createdAt,
-            dueDate = dueDate
+            dueDate = dueDate,
+
+            completionRequestStatus = runCatching {
+                CompletionRequestStatus.valueOf(completionRequestStatus)
+            }.getOrDefault(CompletionRequestStatus.NONE),
+
+            completionRequestedAt = completionRequestedAt,
+            reviewedAt = reviewedAt,
+            reviewedBy = reviewedBy,
+            managerComment = managerComment
         )
     }
 
@@ -41,14 +62,16 @@ data class TaskModel(
             "assignedBy" to assignedBy,
             "departmentId" to departmentId,
             "status" to status,
-            "createdAt" to if (createdAt > 0) {
-                Timestamp(createdAt / 1000, ((createdAt % 1000) * 1_000_000).toInt())
-            } else {
-                null
-            },
-            "dueDate" to dueDate?.let {
-                Timestamp(it / 1000, ((it % 1000) * 1_000_000).toInt())
-            }
+
+            "createdAt" to createdAt.toTimestampOrNull(),
+            "dueDate" to dueDate?.toTimestampOrNull(),
+
+            "completionRequestStatus" to completionRequestStatus,
+            "completionRequestedAt" to completionRequestedAt?.toTimestampOrNull(),
+
+            "reviewedAt" to reviewedAt?.toTimestampOrNull(),
+            "reviewedBy" to reviewedBy,
+            "managerComment" to managerComment
         )
     }
 
@@ -59,9 +82,6 @@ data class TaskModel(
             documentId: String
         ): TaskModel {
 
-            val createdAt = map["createdAt"] as? Timestamp
-            val dueDate = map["dueDate"] as? Timestamp
-
             return TaskModel(
                 taskId = documentId,
                 title = map["title"] as? String ?: "",
@@ -70,9 +90,36 @@ data class TaskModel(
                 assignedBy = map["assignedBy"] as? String ?: "",
                 departmentId = map["departmentId"] as? String ?: "",
                 status = map["status"] as? String ?: "PENDING",
-                createdAt = createdAt?.toDate()?.time ?: 0L,
-                dueDate = dueDate?.toDate()?.time
+
+                createdAt = (map["createdAt"] as? Timestamp)
+                    ?.toDate()?.time ?: 0L,
+
+                dueDate = (map["dueDate"] as? Timestamp)
+                    ?.toDate()?.time,
+
+                completionRequestStatus =
+                    map["completionRequestStatus"] as? String ?: "NONE",
+
+                completionRequestedAt =
+                    (map["completionRequestedAt"] as? Timestamp)
+                        ?.toDate()?.time,
+
+                reviewedAt =
+                    (map["reviewedAt"] as? Timestamp)
+                        ?.toDate()?.time,
+
+                reviewedBy = map["reviewedBy"] as? String,
+                managerComment = map["managerComment"] as? String
             )
         }
     }
+}
+
+private fun Long.toTimestampOrNull(): Timestamp? {
+    if (this <= 0L) return null
+
+    return Timestamp(
+        this / 1000,
+        ((this % 1000) * 1_000_000).toInt()
+    )
 }

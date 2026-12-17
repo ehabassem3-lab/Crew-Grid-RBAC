@@ -6,11 +6,11 @@ import com.example.taskmanger.features.utilities.Resources
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 class TaskRemoteDataSourceImpl @Inject constructor(
@@ -33,11 +33,9 @@ class TaskRemoteDataSourceImpl @Inject constructor(
 
             document.set(taskData).await()
 
-            val savedTask = task.copy(
-                taskId = document.id
+            Resources.Success(
+                task.copy(taskId = document.id)
             )
-
-            Resources.Success(savedTask)
 
         } catch (e: CancellationException) {
             throw e
@@ -141,6 +139,95 @@ class TaskRemoteDataSourceImpl @Inject constructor(
             Resources.Error(
                 exception = e,
                 message = e.message ?: "Failed to update task status"
+            )
+        }
+    }
+
+    // =========================================
+    // EMPLOYEE COMPLETION REQUEST
+    // =========================================
+
+    override suspend fun requestTaskCompletion(
+        taskId: String
+    ): Resources<Unit> {
+        return try {
+            tasksCollection
+                .document(taskId)
+                .update(
+                    mapOf(
+                        "completionRequestStatus" to "PENDING",
+                        "completionRequestedAt" to FieldValue.serverTimestamp(),
+                        "reviewedAt" to null,
+                        "reviewedBy" to null,
+                        "managerComment" to null
+                    )
+                )
+                .await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message
+                    ?: "Failed to submit completion request"
+            )
+        }
+    }
+
+    // =========================================
+    // MANAGER REVIEWS COMPLETION REQUEST
+    // =========================================
+
+    override suspend fun reviewTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        managerId: String,
+        comment: String?
+    ): Resources<Unit> {
+        return try {
+
+            if (!approved && comment.isNullOrBlank()) {
+                return Resources.Error(
+                    exception = IllegalArgumentException(
+                        "A rejection comment is required."
+                    ),
+                    message = "Please enter a reason for rejecting this request."
+                )
+            }
+
+            val updates = mapOf(
+                "completionRequestStatus" to
+                        if (approved) "APPROVED" else "REJECTED",
+
+                "status" to
+                        if (approved) "COMPLETED" else "IN_PROGRESS",
+
+                "reviewedAt" to FieldValue.serverTimestamp(),
+
+                "reviewedBy" to managerId,
+
+                "managerComment" to comment?.trim()?.takeIf {
+                    it.isNotEmpty()
+                }
+            )
+
+            tasksCollection
+                .document(taskId)
+                .update(updates)
+                .await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message
+                    ?: "Failed to review completion request"
             )
         }
     }
