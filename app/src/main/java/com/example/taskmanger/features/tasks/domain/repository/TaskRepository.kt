@@ -23,4 +23,15 @@ interface TaskRepository {
         taskId: String,
         status: TaskStatus
     ): Resources<Unit>
+
+    suspend fun requestTaskCompletion(
+        taskId: String
+    ): Resources<Unit>
+
+    suspend fun reviewTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        managerId: String,
+        comment: String?
+    ): Resources<Unit>
 }
