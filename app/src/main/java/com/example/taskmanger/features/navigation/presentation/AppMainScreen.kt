@@ -1,15 +1,63 @@
 package com.example.taskmanger.features.navigation.presentation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
 import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
@@ -17,31 +65,42 @@ import com.example.taskmanger.features.departments.presentation.screens.ManagerD
 import com.example.taskmanger.features.director.presentation.screens.DirectorDashboardScreen
 import com.example.taskmanger.features.navigation.presentation.components.AppBottomBar
 import com.example.taskmanger.features.navigation.presentation.screens.EmployeeHomeScreen
-import com.example.taskmanger.features.navigation.presentation.screens.HomeScreen
-import com.example.taskmanger.features.navigation.presentation.screens.TeamScreen
-import com.example.taskmanger.features.navigation.presentation.screens.NotificationsScreen
+import com.example.taskmanger.features.navigation.presentation.screens.ProfileScreen
+import com.example.taskmanger.features.notifications.presentation.screens.NotificationsScreen
 import com.example.taskmanger.features.tasks.presentation.screens.TasksScreen
 import com.example.taskmanger.features.team.presentation.screens.EmployeeManagementScreen
 import com.example.taskmanger.features.utilities.Resources
 
+/** Which way the next screen should travel in. */
+private enum class NavDirection { Forward, Backward }
+
+/** Left-to-right order of top-level tabs, used to decide slide direction. */
+private val TabOrder = listOf(
+    "director_dashboard", "dashboard", "home",
+    "departments", "managers", "organization_tasks",
+    "tasks", "team", "notifications", "profile"
+)
+
+private val KnownRoutes = TabOrder.toSet()
+
+private const val EnterMs = 340
+private const val ExitMs = 220
+
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun AppMainScreen(
     state: AuthState,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     val user = (state.user as? Resources.Success)?.data
 
     if (user == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (state.user is Resources.Loading) {
-                CircularProgressIndicator()
-            } else {
-                Text("Unable to load your profile.")
-            }
-        }
+        ProfileGate(
+            isLoading = state.user is Resources.Loading,
+            onRetry = onRetry,
+            onLogout = onLogout
+        )
         return
     }
 
@@ -54,79 +113,305 @@ fun AppMainScreen(
         UserRole.EMPLOYEE -> "home"
     }
 
-    var selectedRoute by remember(user.uid, user.role) {
-        mutableStateOf(startRoute)
+    // A real back stack: survives rotation, and the system back button works.
+    var backStack by rememberSaveable(user.uid, user.role) {
+        mutableStateOf(arrayListOf(startRoute))
+    }
+    var direction by remember { mutableStateOf(NavDirection.Forward) }
+    val selectedRoute = backStack.last()
+    var pendingTaskId by rememberSaveable(user.uid) {
+        mutableStateOf<String?>(null)
+    }
+    val haptics = LocalHapticFeedback.current
+
+    // Switching tabs replaces the stack.
+    fun selectTab(route: String) {
+        // Always read the live back stack here. A captured `selectedRoute` can be stale
+        // by the time a tap arrives, which made some tabs look unresponsive.
+        val current = backStack.last()
+        // Re-tapping the current root tab does nothing; anything else always navigates.
+        if (route == current && backStack.size == 1) return
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        direction = if (TabOrder.indexOf(route) >= TabOrder.indexOf(current))
+            NavDirection.Forward else NavDirection.Backward
+        backStack = arrayListOf(route)
     }
 
-    Scaffold(
-        bottomBar = {
-            AppBottomBar(
-                isManager = isManager,
-                isDirector = isDirector,
-                selectedRoute = selectedRoute,
-                onItemSelected = { selectedRoute = it }
-            )
+    // Drilling into a detail screen pushes onto the stack.
+    fun push(route: String) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        direction = NavDirection.Forward
+        backStack = ArrayList(backStack + route)
+    }
+
+    fun pop() {
+        direction = NavDirection.Backward
+        backStack = if (backStack.size > 1) {
+            ArrayList(backStack.dropLast(1))
+        } else {
+            arrayListOf(startRoute)
         }
-    ) { innerPadding ->
+    }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (selectedRoute) {
+    // Back from any screen goes up one level, then to the home tab, then leaves the app.
+    BackHandler(enabled = backStack.size > 1 || selectedRoute != startRoute) { pop() }
 
-                "director_dashboard" -> {
-                    DirectorDashboardScreen(
+    // The whole shell eases in once, when the profile first loads.
+    val shellVisible = remember { MutableTransitionState(false).apply { targetState = true } }
+
+    AnimatedVisibility(
+        visibleState = shellVisible,
+        enter = fadeIn(tween(420)) + scaleIn(
+            tween(420, easing = FastOutSlowInEasing),
+            initialScale = 0.97f
+        )
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            modifier = Modifier.background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
+                        MaterialTheme.colorScheme.background
+                    ),
+                    endY = 900f
+                )
+            ),
+            bottomBar = {
+                AppBottomBar(
+                    isManager = isManager,
+                    isDirector = isDirector,
+                    selectedRoute = selectedRoute,
+                    onItemSelected = { route -> selectTab(route) }
+                )
+            }
+        ) { innerPadding ->
+
+            AnimatedContent(
+                targetState = selectedRoute,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                transitionSpec = {
+                    val sign = if (direction == NavDirection.Forward) 1 else -1
+                    val enter = slideInHorizontally(
+                        tween(EnterMs, easing = FastOutSlowInEasing)
+                    ) { full -> sign * full / 5 } + fadeIn(tween(EnterMs, delayMillis = 60))
+                    val exit = slideOutHorizontally(
+                        tween(ExitMs, easing = FastOutSlowInEasing)
+                    ) { full -> -sign * full / 8 } + fadeOut(tween(ExitMs))
+                    (enter togetherWith exit).using(SizeTransform(clip = false))
+                },
+                label = "screen_transition"
+            ) { requestedRoute ->
+                // Unknown routes fall back to this role's start screen instead of going blank.
+                val route = if (requestedRoute in KnownRoutes) requestedRoute else startRoute
+                when (route) {
+                    "director_dashboard" -> DirectorDashboardScreen(
                         name = user.name,
-                        onDepartmentsClick = {
-                            selectedRoute = "departments"
-                        },
-                        onManagersClick = {
-                            selectedRoute = "managers"
-                        },
-                        onTasksClick = {
-                            selectedRoute = "organization_tasks"
+                        onDepartmentsClick = { push("departments") },
+                        onManagersClick = { push("managers") },
+                        onTasksClick = { push("organization_tasks") }
+                    )
+
+                    "departments" -> DepartmentsScreen()
+
+                    "managers" -> ComingSoonScreen(
+                        title = "Managers",
+                        message = "Manager profiles and performance will live here. We're building it next.",
+                        onBack = ::pop
+                    )
+
+                    "organization_tasks" -> ComingSoonScreen(
+                        title = "Organization tasks",
+                        message = "See every task across all departments in one place. Coming soon.",
+                        onBack = ::pop
+                    )
+
+                    "home" -> EmployeeHomeScreen(name = user.name)
+                    "dashboard" -> ManagerDashboardScreen()
+                    "tasks" -> TasksScreen(
+                        user = user,
+                        targetTaskId = pendingTaskId,
+                        onTargetTaskHandled = {
+                            pendingTaskId = null
                         }
                     )
+
+                    "team" -> EmployeeManagementScreen()
+                    "notifications" -> NotificationsScreen(
+                        onTaskClick = { taskId ->
+                            pendingTaskId = taskId
+                            selectTab("tasks")
+                        }
+                    )
+
+                    "profile" -> ProfileScreen()
                 }
+            }
+        }
+    }
+}
 
-                "departments" -> DepartmentsScreen()
+/** Loading and failure states shown before the profile is available. */
+@Composable
+private fun ProfileGate(
+    isLoading: Boolean,
+    onRetry: (() -> Unit)?,
+    onLogout: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        Crossfade(
+            targetState = isLoading,
+            animationSpec = tween(300),
+            label = "gate_crossfade"
+        ) { loading ->
+            if (loading) LoadingPulse() else ProfileError(onRetry, onLogout)
+        }
+    }
+}
 
-                "managers" -> {
-                    Text("Managers screen coming next.")
-                }
+@Composable
+private fun LoadingPulse() {
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val scale by pulse.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(
+            tween(1100, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
+    val glow by pulse.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.05f,
+        animationSpec = infiniteRepeatable(
+            tween(1100, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "pulse_alpha"
+    )
 
-                "organization_tasks" -> {
-                    Text("Organization tasks screen coming soon.")
-                }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(96.dp)
+                    .scale(scale)
+                    .alpha(glow * 2)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+            )
+            CircularProgressIndicator(strokeWidth = 3.dp)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Getting your workspace ready",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
 
-                "home" -> {
-                    EmployeeHomeScreen(name = user.name)
-                }
+@Composable
+private fun ProfileError(onRetry: (() -> Unit)?, onLogout: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "Couldn't load your profile",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            "Check your connection and try again. If it keeps happening, sign out and back in.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        if (onRetry != null) {
+            Button(onClick = onRetry) { Text("Try again") }
+            TextButton(onClick = onLogout) { Text("Sign out") }
+        } else {
+            OutlinedButton(onClick = onLogout) { Text("Sign out") }
+        }
+    }
+}
 
-                "dashboard" -> {
-                    ManagerDashboardScreen()
-                }
+/** Friendly placeholder for screens that aren't built yet, with a gentle floating badge. */
+@Composable
+private fun ComingSoonScreen(
+    title: String,
+    message: String,
+    onBack: () -> Unit
+) {
+    val float = rememberInfiniteTransition(label = "float")
+    val dy by float.animateFloat(
+        initialValue = -8f,
+        targetValue = 8f,
+        animationSpec = infiniteRepeatable(
+            tween(1800, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "float_y"
+    )
 
-                "tasks" -> {
-                    TasksScreen(user = user)
-                }
+    val entered = remember { MutableTransitionState(false).apply { targetState = true } }
 
-                "team" -> {
-                    EmployeeManagementScreen()
-                }
-
-                "notifications" -> {
-                    NotificationsScreen()
-                }
-
-                "profile" -> {
-                    HomeScreen(
-                        state = state,
-                        onLogout = onLogout
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visibleState = entered,
+            enter = fadeIn(tween(400)) + slideInVertically(
+                tween(
+                    450,
+                    easing = FastOutSlowInEasing
+                )
+            ) { it / 8 }
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(y = dy.dp)
+                        .size(88.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        title.take(1),
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onBack) { Text("Go back") }
             }
         }
     }

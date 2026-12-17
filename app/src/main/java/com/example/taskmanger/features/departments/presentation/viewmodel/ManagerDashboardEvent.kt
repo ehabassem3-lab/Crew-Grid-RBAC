@@ -7,4 +7,5 @@ sealed class ManagerDashboardEvent {
     data object Refresh : ManagerDashboardEvent()
 
     data object ClearMessages : ManagerDashboardEvent()
+    data class LoadDepartmentById(val departmentId: String) : ManagerDashboardEvent()
 }

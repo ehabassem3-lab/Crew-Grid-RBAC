@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -102,12 +103,18 @@ fun HeaderBackground(
                 drawCircle(
                     color = scheme.onPrimary.copy(alpha = 0.10f),
                     radius = 90.dp.toPx(),
-                    center = Offset(size.width * 0.88f - 30.dp.toPx() * d, size.height * 0.22f + 20.dp.toPx() * d)
+                    center = Offset(
+                        size.width * 0.88f - 30.dp.toPx() * d,
+                        size.height * 0.22f + 20.dp.toPx() * d
+                    )
                 )
                 drawCircle(
                     color = scheme.tertiary.copy(alpha = 0.30f),
                     radius = 56.dp.toPx(),
-                    center = Offset(size.width * 0.10f + 28.dp.toPx() * d, size.height * 0.68f - 24.dp.toPx() * d)
+                    center = Offset(
+                        size.width * 0.10f + 28.dp.toPx() * d,
+                        size.height * 0.68f - 24.dp.toPx() * d
+                    )
                 )
                 drawCircle(
                     color = scheme.onPrimary.copy(alpha = 0.07f),
@@ -151,7 +158,7 @@ fun AuthScaffold(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CheckCircle,
+                        imageVector = Icons.Default.Groups,
                         contentDescription = null,
                         tint = scheme.onPrimary,
                         modifier = Modifier.size(36.dp)
@@ -159,7 +166,7 @@ fun AuthScaffold(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Task Manager",
+                    text = "Crew Grid",
                     style = MaterialTheme.typography.headlineMedium,
                     color = scheme.onPrimary
                 )
@@ -324,7 +331,11 @@ fun ErrorBanner(message: String?, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(lastMessage, style = MaterialTheme.typography.bodyMedium)
                 }
             }

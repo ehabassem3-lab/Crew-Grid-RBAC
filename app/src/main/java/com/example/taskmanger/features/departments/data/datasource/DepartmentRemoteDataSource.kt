@@ -12,6 +12,9 @@ interface DepartmentRemoteDataSource {
     ): Resources<String>
 
     suspend fun getDepartments(): Resources<List<DepartmentModel>>
+    suspend fun getDepartmentById(
+        departmentId: String
+    ): Resources<DepartmentModel>
 
     fun observeDepartments(): Flow<Resources<List<DepartmentModel>>>
 

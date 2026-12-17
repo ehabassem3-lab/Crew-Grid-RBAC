@@ -150,6 +150,11 @@ class TaskViewModel @Inject constructor(
             currentUser?.departmentId == user.departmentId
         ) return
 
+        Log.d("TASK_LIST_DEBUG", "========== INITIALIZING TASKS ==========")
+        Log.d("TASK_LIST_DEBUG", "Current user UID: ${user.uid}")
+        Log.d("TASK_LIST_DEBUG", "Current user role: ${user.role}")
+        Log.d("TASK_LIST_DEBUG", "Department ID: ${user.departmentId}")
+
         currentUser = user
 
         myTasksJob?.cancel()
@@ -172,9 +177,7 @@ class TaskViewModel @Inject constructor(
 
             if (departmentId.isNullOrBlank()) {
                 val error = Resources.Error(
-                    exception = IllegalStateException(
-                        "Manager has no assigned department"
-                    ),
+                    exception = IllegalStateException("Manager has no assigned department"),
                     message = "Your account has no assigned department."
                 )
 
@@ -222,21 +225,61 @@ class TaskViewModel @Inject constructor(
 
     private fun observeMyTasks(userId: String) {
         myTasksJob = viewModelScope.launch {
+            Log.d("TASK_LIST_DEBUG", "Starting task listener for UID: $userId")
+
             observeMyTasksUseCase(userId)
                 .catch { exception ->
+                    Log.e(
+                        "TASK_LIST_DEBUG",
+                        "Task listener exception: ${exception.message}",
+                        exception
+                    )
+
                     if (exception is CancellationException) throw exception
 
                     _state.update {
                         it.copy(
                             myTasks = Resources.Error(
                                 exception = exception,
-                                message = exception.message
-                                    ?: "Failed to load tasks."
+                                message = exception.message ?: "Failed to load tasks."
                             )
                         )
                     }
                 }
                 .collect { result ->
+
+                    when (result) {
+                        is Resources.Success -> {
+                            Log.d(
+                                "TASK_LIST_DEBUG",
+                                "Tasks received: ${result.data?.size ?: 0}"
+                            )
+
+                            result.data?.forEach { task ->
+                                Log.d(
+                                    "TASK_LIST_DEBUG",
+                                    "Task: ${task.title}, ID: ${task.taskId}, AssignedTo: ${task.assignedTo}, Status: ${task.status}"
+                                )
+                            }
+                        }
+
+                        is Resources.Error -> {
+                            Log.e(
+                                "TASK_LIST_DEBUG",
+                                "Firestore task error: ${result.message}",
+                                result.exception
+                            )
+                        }
+
+                        Resources.Loading -> {
+                            Log.d("TASK_LIST_DEBUG", "Tasks are loading...")
+                        }
+
+                        Resources.Idle -> {
+                            Log.d("TASK_LIST_DEBUG", "Task state is idle")
+                        }
+                    }
+
                     _state.update {
                         it.copy(myTasks = result)
                     }

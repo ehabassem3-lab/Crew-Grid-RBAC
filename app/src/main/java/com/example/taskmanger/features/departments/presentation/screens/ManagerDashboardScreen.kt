@@ -34,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.taskmanger.features.auth.domain.entities.UserEntity
+import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.departments.domain.entities.DepartmentEntity
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardEvent
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardViewModel
@@ -43,12 +46,22 @@ import com.example.taskmanger.features.utilities.Resources
 @Composable
 fun ManagerDashboardScreen(
     viewModel: ManagerDashboardViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel(),
+
     onEmployeesClick: () -> Unit = {},
-    onTasksClick: () -> Unit = {}
+    onTasksClick: () -> Unit = {},
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val authState = authViewModel.state.collectAsStateWithLifecycle().value
+    val user = (authState.user as? Resources.Success)?.data
 
-    val state by viewModel.state.collectAsState()
-
+    LaunchedEffect(user?.departmentId) {
+        user?.departmentId?.let { departmentId ->
+            viewModel.doAction(
+                ManagerDashboardEvent.LoadDepartmentById(departmentId)
+            )
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -59,7 +72,11 @@ fun ManagerDashboardScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            viewModel.doAction(ManagerDashboardEvent.Refresh)
+                            viewModel.doAction(
+                                ManagerDashboardEvent.LoadDepartmentById(
+                                    user?.departmentId ?: ""
+                                )
+                            )
                         }
                     ) {
                         Icon(

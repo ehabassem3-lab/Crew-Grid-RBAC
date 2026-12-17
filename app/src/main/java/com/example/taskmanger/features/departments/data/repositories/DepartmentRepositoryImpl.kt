@@ -65,4 +65,21 @@ class DepartmentRepositoryImpl @Inject constructor(
             Resources.Idle -> Resources.Idle
         }
     }
+
+    override suspend fun getDepartmentById(
+        departmentId: String
+    ): Resources<DepartmentEntity> {
+
+        return when (
+            val result = remoteDataSource.getDepartmentById(departmentId)
+        ) {
+            is Resources.Success -> Resources.Success(
+                result.data?.toEntity()
+            )
+
+            is Resources.Error -> result
+            Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
+        }
+    }
 }
