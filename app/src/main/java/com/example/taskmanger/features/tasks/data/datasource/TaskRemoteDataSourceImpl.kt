@@ -24,17 +24,37 @@ class TaskRemoteDataSourceImpl @Inject constructor(
         task: TaskModel
     ): Resources<TaskModel> {
         return try {
-            val document = tasksCollection.document()
+            val taskDocument = tasksCollection.document()
+            val notificationDocument =
+                firestore.collection("notifications").document()
+
+            val taskId = taskDocument.id
 
             val taskData = task.toMap().toMutableMap().apply {
-                put("taskId", document.id)
+                put("taskId", taskId)
                 put("createdAt", FieldValue.serverTimestamp())
             }
 
-            document.set(taskData).await()
+            val notificationData = mapOf(
+                "notificationId" to notificationDocument.id,
+                "recipientId" to task.assignedTo,
+                "title" to "New Task Assigned",
+                "message" to "You have been assigned a new task: ${task.title}",
+                "type" to "TASK_ASSIGNED",
+                "taskId" to taskId,
+                "isRead" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = firestore.batch()
+
+            batch.set(taskDocument, taskData)
+            batch.set(notificationDocument, notificationData)
+
+            batch.commit().await()
 
             Resources.Success(
-                task.copy(taskId = document.id)
+                task.copy(taskId = taskId)
             )
 
         } catch (e: CancellationException) {
@@ -147,22 +167,67 @@ class TaskRemoteDataSourceImpl @Inject constructor(
     // EMPLOYEE COMPLETION REQUEST
     // =========================================
 
+
     override suspend fun requestTaskCompletion(
         taskId: String
     ): Resources<Unit> {
         return try {
-            tasksCollection
-                .document(taskId)
-                .update(
-                    mapOf(
-                        "completionRequestStatus" to "PENDING",
-                        "completionRequestedAt" to FieldValue.serverTimestamp(),
-                        "reviewedAt" to null,
-                        "reviewedBy" to null,
-                        "managerComment" to null
-                    )
+            val taskDocument = tasksCollection.document(taskId)
+
+            // Get the task to identify its assigned manager.
+            val taskSnapshot = taskDocument.get().await()
+
+            if (!taskSnapshot.exists()) {
+                return Resources.Error(
+                    exception = Exception("Task not found."),
+                    message = "The requested task could not be found."
                 )
-                .await()
+            }
+
+            val managerId = taskSnapshot.getString("assignedBy")
+
+            if (managerId.isNullOrBlank()) {
+                return Resources.Error(
+                    exception = Exception("Manager ID is missing."),
+                    message = "Could not identify the manager responsible for this task."
+                )
+            }
+
+            val taskTitle = taskSnapshot.getString("title")
+                ?: "Untitled task"
+
+            // Create a notification for the manager.
+            val notificationDocument =
+                firestore.collection("notifications").document()
+
+            val notificationData = mapOf(
+                "notificationId" to notificationDocument.id,
+                "recipientId" to managerId,
+                "title" to "Task Completion Requested",
+                "message" to "An employee has requested completion approval for: $taskTitle",
+                "type" to "COMPLETION_REQUESTED",
+                "taskId" to taskId,
+                "isRead" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            // Update task and create notification atomically.
+            val batch = firestore.batch()
+
+            batch.update(
+                taskDocument,
+                mapOf(
+                    "completionRequestStatus" to "PENDING",
+                    "completionRequestedAt" to FieldValue.serverTimestamp(),
+                    "reviewedAt" to null,
+                    "reviewedBy" to null,
+                    "managerComment" to null
+                )
+            )
+
+            batch.set(notificationDocument, notificationData)
+
+            batch.commit().await()
 
             Resources.Success(Unit)
 
@@ -176,6 +241,7 @@ class TaskRemoteDataSourceImpl @Inject constructor(
             )
         }
     }
+
 
     // =========================================
     // MANAGER REVIEWS COMPLETION REQUEST

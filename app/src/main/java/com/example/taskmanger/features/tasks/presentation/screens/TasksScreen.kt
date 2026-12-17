@@ -1,5 +1,6 @@
 package com.example.taskmanger.features.tasks.presentation.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -17,15 +20,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,18 +44,31 @@ import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.example.taskmanger.features.tasks.presentation.events.TaskEvent
 import com.example.taskmanger.features.tasks.presentation.viewmodel.TaskViewModel
 import com.example.taskmanger.features.utilities.Resources
+import kotlinx.coroutines.delay
 
 @Composable
 fun TasksScreen(
     user: UserEntity,
+    targetTaskId: String? = null,
+    onTargetTaskHandled: () -> Unit = {},
     viewModel: TaskViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val listState = rememberLazyListState()
+
+    var highlightedTaskId by remember {
+        mutableStateOf<String?>(null)
+    }
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var selectedEmployeeId by remember { mutableStateOf("") }
     var employeeMenuExpanded by remember { mutableStateOf(false) }
+
+    var selectedStatus by remember {
+        mutableStateOf("PENDING")
+    }
 
     val employees = (state.departmentEmployees as? Resources.Success)
         ?.data.orEmpty()
@@ -62,6 +77,65 @@ fun TasksScreen(
         it.uid == selectedEmployeeId
     }
 
+    val tasksResource = if (user.role == UserRole.MANAGER) {
+        state.departmentTasks
+    } else {
+        state.myTasks
+    }
+
+    // Remove the highlight after three seconds.
+    LaunchedEffect(highlightedTaskId) {
+        if (highlightedTaskId != null) {
+            delay(3000)
+            highlightedTaskId = null
+        }
+    }
+
+    // Navigate to the task opened from a notification.
+    LaunchedEffect(targetTaskId, tasksResource, selectedStatus) {
+
+        val taskId = targetTaskId ?: return@LaunchedEffect
+
+        val result = tasksResource as? Resources.Success
+            ?: return@LaunchedEffect
+
+        // Reset the employee filter so the requested task is visible.
+        if (
+            user.role == UserRole.EMPLOYEE &&
+            selectedStatus != "ALL"
+        ) {
+            selectedStatus = "ALL"
+            return@LaunchedEffect
+        }
+
+        val tasks = result.data.orEmpty()
+
+        val taskIndex = tasks.indexOfFirst {
+            it.taskId == taskId
+        }
+
+        if (taskIndex == -1) {
+            onTargetTaskHandled()
+            return@LaunchedEffect
+        }
+
+        // Number of LazyColumn items before the first task.
+        val firstTaskIndex = when (user.role) {
+            UserRole.MANAGER -> 4
+            UserRole.EMPLOYEE -> 3
+            UserRole.DIRECTOR -> 2
+        }
+
+        highlightedTaskId = taskId
+
+        listState.animateScrollToItem(
+            index = firstTaskIndex + taskIndex
+        )
+
+        onTargetTaskHandled()
+    }
+
+    // Reset the form after successful task creation.
     LaunchedEffect(state.createTaskResult) {
         if (state.createTaskResult is Resources.Success) {
             title = ""
@@ -76,6 +150,7 @@ fun TasksScreen(
     Scaffold { paddingValues ->
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
@@ -83,6 +158,7 @@ fun TasksScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
+            // Main heading
             item {
                 Text(
                     text = if (user.role == UserRole.MANAGER) {
@@ -137,6 +213,7 @@ fun TasksScreen(
                 }
             }
 
+            // Task list heading
             item {
                 Text(
                     text = if (user.role == UserRole.MANAGER) {
@@ -148,12 +225,47 @@ fun TasksScreen(
                 )
             }
 
-            val tasksResource = if (user.role == UserRole.MANAGER) {
-                state.departmentTasks
-            } else {
-                state.myTasks
+            // Employee status filters
+            if (user.role == UserRole.EMPLOYEE) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Filter Tasks",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "ALL",
+                                "PENDING",
+                                "IN_PROGRESS",
+                                "UNDER_REVIEW",
+                                "COMPLETED"
+                            ).forEach { status ->
+
+                                FilterChip(
+                                    selected = selectedStatus == status,
+                                    onClick = {
+                                        selectedStatus = status
+                                    },
+                                    label = {
+                                        Text(status.replace("_", " "))
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
+            // Tasks loading and filtering
             when (tasksResource) {
 
                 Resources.Loading -> {
@@ -179,24 +291,62 @@ fun TasksScreen(
                 }
 
                 is Resources.Success -> {
-                    val tasks = tasksResource.data.orEmpty()
 
-                    if (tasks.isEmpty()) {
+                    val allTasks = tasksResource.data.orEmpty()
+
+                    val filteredTasks = if (user.role != UserRole.EMPLOYEE) {
+                        allTasks
+                    } else {
+                        when (selectedStatus) {
+
+                            "PENDING" -> allTasks.filter {
+                                it.status == TaskStatus.PENDING &&
+                                        it.completionRequestStatus !=
+                                        CompletionRequestStatus.PENDING
+                            }
+
+                            "IN_PROGRESS" -> allTasks.filter {
+                                it.status == TaskStatus.IN_PROGRESS &&
+                                        it.completionRequestStatus !=
+                                        CompletionRequestStatus.PENDING
+                            }
+
+                            "UNDER_REVIEW" -> allTasks.filter {
+                                it.completionRequestStatus ==
+                                        CompletionRequestStatus.PENDING
+                            }
+
+                            "COMPLETED" -> allTasks.filter {
+                                it.status == TaskStatus.COMPLETED
+                            }
+
+                            else -> allTasks
+                        }
+                    }
+
+                    if (filteredTasks.isEmpty()) {
                         item {
                             Text(
-                                text = "No tasks available yet.",
+                                text = when (selectedStatus) {
+                                    "PENDING" -> "No pending tasks."
+                                    "IN_PROGRESS" -> "No tasks in progress."
+                                    "UNDER_REVIEW" -> "No tasks under review."
+                                    "COMPLETED" -> "No completed tasks."
+                                    else -> "No tasks available yet."
+                                },
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
                     } else {
                         items(
-                            items = tasks,
+                            items = filteredTasks,
                             key = { it.taskId }
                         ) { task ->
 
                             TaskCard(
                                 task = task,
                                 userRole = user.role,
+                                isHighlighted = task.taskId == highlightedTaskId,
                                 isRequestingCompletion =
                                     state.requestCompletionResult is Resources.Loading,
                                 isReviewingCompletion =
@@ -392,6 +542,7 @@ private fun CreateTaskSection(
 private fun TaskCard(
     task: TaskEntity,
     userRole: UserRole,
+    isHighlighted: Boolean = false,
     isRequestingCompletion: Boolean,
     isReviewingCompletion: Boolean,
     onStartTask: () -> Unit,
@@ -407,6 +558,13 @@ private fun TaskCard(
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 2.dp
+        ),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
         )
     ) {
         Column(

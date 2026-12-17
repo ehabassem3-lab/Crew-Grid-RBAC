@@ -129,4 +129,40 @@ class DepartmentRemoteDataSourceImpl @Inject constructor(
         }
     }
 
+    override suspend fun getDepartmentById(
+        departmentId: String
+    ): Resources<DepartmentModel> {
+
+        return try {
+            if (departmentId.isBlank()) {
+                throw IllegalArgumentException("Department ID cannot be empty")
+            }
+
+            val document = departmentsCollection
+                .document(departmentId)
+                .get()
+                .await()
+
+            if (!document.exists()) {
+                throw Exception("Department not found")
+            }
+
+            val data = document.data
+                ?: throw Exception("Department data not found")
+
+            val department = DepartmentModel.fromMap(
+                document.id,
+                data
+            )
+
+            Resources.Success(department)
+
+        } catch (e: Exception) {
+            Resources.Error(
+                e,
+                e.message ?: "Failed to load department"
+            )
+        }
+    }
+
 }

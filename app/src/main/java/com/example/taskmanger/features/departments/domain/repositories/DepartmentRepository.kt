@@ -18,4 +18,8 @@ interface DepartmentRepository {
     suspend fun getManagerDepartment(
         managerId: String
     ): Resources<DepartmentEntity>
+
+    suspend fun getDepartmentById(
+        departmentId: String
+    ): Resources<DepartmentEntity>
 }
