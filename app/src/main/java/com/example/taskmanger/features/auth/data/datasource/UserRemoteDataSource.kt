@@ -13,7 +13,10 @@ interface UserRemoteDataSource {
         uid: String
     ): Resources<UserModel>
 
-    // Existing Manager assignment methods
+    suspend fun getOrCreateGoogleUser(
+        user: UserModel
+    ): Resources<UserModel>
+
     suspend fun getAvailableManagerCandidates(): Resources<List<UserModel>>
 
     suspend fun assignManagerToDepartment(
@@ -21,7 +24,6 @@ interface UserRemoteDataSource {
         departmentId: String
     ): Resources<Unit>
 
-    // Employee management methods
     suspend fun getAvailableEmployees(): Resources<List<UserModel>>
 
     suspend fun getDepartmentEmployees(

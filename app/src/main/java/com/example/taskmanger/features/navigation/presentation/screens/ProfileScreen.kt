@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.taskmanger.core.routes.AppRoutes
 import com.example.taskmanger.features.auth.domain.entities.UserEntity
+import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardEvent
@@ -154,7 +155,12 @@ fun ProfileScreen(
                             InfoRow(
                                 icon = Icons.Default.Home,
                                 label = "Department",
-                                value = department?.name ?: "UNKNOWN",
+                                value = if (user.role.name == UserRole.DIRECTOR.name)
+                                    "Director Of All Departments"
+                                else department?.name
+                                    ?: "UNKNOWN",
+
+
                                 tone = Tone.Primary,
                             )
                         }

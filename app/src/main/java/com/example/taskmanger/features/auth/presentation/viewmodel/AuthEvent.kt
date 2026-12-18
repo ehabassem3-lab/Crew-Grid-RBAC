@@ -1,6 +1,5 @@
 package com.example.taskmanger.features.auth.presentation.viewmodel
 
-
 sealed interface AuthEvent {
 
     // Login
@@ -14,8 +13,11 @@ sealed interface AuthEvent {
 
     // Authentication actions
     data object Login : AuthEvent
+    data object GoogleLogin : AuthEvent
+    data class GoogleLoginWithToken(val idToken: String) : AuthEvent
+    data class GoogleLoginFailed(val message: String) : AuthEvent
+
     data object Register : AuthEvent
     data object Logout : AuthEvent
-
     data object ClearMessages : AuthEvent
 }

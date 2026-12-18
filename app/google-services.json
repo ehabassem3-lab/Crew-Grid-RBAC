@@ -12,7 +12,20 @@
           "package_name": "com.example.taskmanger"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "303537507876-cbk8k2r2sn83jk9obiln95fg8puuf41s.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.taskmanger",
+            "certificate_hash": "08db2c9e412fd62e3c7c85c806896dda3d0e5c5d"
+          }
+        },
+        {
+          "client_id": "303537507876-efv50uufdk34fnc2ruuol9eafdtplkbb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDBnth-UXvN5MySYK3r1wBiPvtBNb924a4"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "303537507876-efv50uufdk34fnc2ruuol9eafdtplkbb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

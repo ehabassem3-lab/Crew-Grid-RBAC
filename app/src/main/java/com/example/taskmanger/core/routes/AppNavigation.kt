@@ -1,5 +1,8 @@
 package com.example.taskmanger.core.routes
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,18 +10,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.taskmanger.R
 import com.example.taskmanger.core.ui.SplashScreen
+import com.example.taskmanger.features.auth.presentation.google.GoogleSignInManager
 import com.example.taskmanger.features.auth.presentation.screens.LoginScreen
 import com.example.taskmanger.features.auth.presentation.screens.RegisterScreen
+import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEffect
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.navigation.presentation.AppMainScreen
 import com.example.taskmanger.features.utilities.Resources
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun AppNavigation(
@@ -28,6 +37,11 @@ fun AppNavigation(
 
     val navController = rememberNavController()
     val state by authViewModel.state.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val webClientId = stringResource(R.string.default_web_client_id)
+
+    val googleSignInManager = GoogleSignInManager()
 
     var splashFinished by rememberSaveable {
         mutableStateOf(false)
@@ -39,6 +53,43 @@ fun AppNavigation(
 
     val isLoading = state.user is Resources.Loading
 
+    // Handle one-time authentication effects.
+    LaunchedEffect(authViewModel) {
+        authViewModel.effects.collect { effect ->
+
+            when (effect) {
+                AuthEffect.LaunchGoogleSignIn -> {
+                    try {
+                        val activity = context.findActivity()
+                            ?: throw IllegalStateException(
+                                "Unable to find the current Activity"
+                            )
+
+                        val idToken = googleSignInManager.getIdToken(
+                            activity = activity,
+                            webClientId = webClientId
+                        )
+
+                        authViewModel.doAction(
+                            AuthEvent.GoogleLoginWithToken(idToken)
+                        )
+
+                    } catch (exception: CancellationException) {
+                        throw exception
+
+                    } catch (exception: Exception) {
+                        authViewModel.doAction(
+                            AuthEvent.GoogleLoginFailed(
+                                exception.message ?: "Google sign-in failed"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Initial splash routing.
     LaunchedEffect(splashFinished, isLoading) {
 
         if (splashFinished && !isLoading && !routed) {
@@ -134,4 +185,18 @@ fun AppNavigation(
             )
         }
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var currentContext = this
+
+    while (currentContext is ContextWrapper) {
+        if (currentContext is Activity) {
+            return currentContext
+        }
+
+        currentContext = currentContext.baseContext
+    }
+
+    return currentContext as? Activity
 }
