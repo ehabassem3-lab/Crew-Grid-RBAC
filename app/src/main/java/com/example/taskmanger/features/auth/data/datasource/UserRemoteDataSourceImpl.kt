@@ -34,8 +34,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
-            usersCollection
-                .document(employee.uid)
+            usersCollection.document(employee.uid)
                 .set(userData)
                 .await()
 
@@ -52,10 +51,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
         uid: String
     ): Resources<UserModel> {
         return try {
-            val document = usersCollection
-                .document(uid)
-                .get()
-                .await()
+            val document = usersCollection.document(uid).get().await()
 
             if (!document.exists()) {
                 throw Exception("User profile not found")
@@ -66,6 +62,57 @@ class UserRemoteDataSourceImpl @Inject constructor(
             )
 
             Resources.Success(user)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(e)
+        }
+    }
+
+    // Google login: preserve existing profiles and create only missing ones.
+    override suspend fun getOrCreateGoogleUser(
+        user: UserModel
+    ): Resources<UserModel> {
+        return try {
+            if (user.uid.isBlank()) {
+                throw IllegalArgumentException("User ID cannot be empty")
+            }
+
+            val userRef = usersCollection.document(user.uid)
+
+            val savedUser = firestore.runTransaction { transaction ->
+
+                val snapshot = transaction.get(userRef)
+
+                if (snapshot.exists()) {
+                    // Never overwrite an existing role or department.
+                    UserModel.fromMap(
+                        (snapshot.data ?: emptyMap()) +
+                                ("uid" to snapshot.id)
+                    )
+                } else {
+                    val newUser = user.copy(
+                        role = UserRole.EMPLOYEE.name,
+                        departmentId = null
+                    )
+
+                    val userData = mapOf(
+                        "uid" to newUser.uid,
+                        "name" to newUser.name,
+                        "email" to newUser.email,
+                        "role" to UserRole.EMPLOYEE.name,
+                        "departmentId" to null,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+
+                    transaction.set(userRef, userData)
+
+                    newUser
+                }
+            }.await()
+
+            Resources.Success(savedUser)
 
         } catch (e: CancellationException) {
             throw e
@@ -292,8 +339,6 @@ class UserRemoteDataSourceImpl @Inject constructor(
                     )
                 }
 
-                // Only update departmentId.
-                // The employee role remains EMPLOYEE.
                 transaction.update(
                     employeeRef,
                     "departmentId",

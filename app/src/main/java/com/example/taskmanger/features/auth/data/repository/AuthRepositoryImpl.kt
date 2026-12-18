@@ -29,15 +29,12 @@ class AuthRepositoryImpl @Inject constructor(
                 password = password
             )
         ) {
-
             is Resources.Success -> {
-
                 val uid = authResult.data
                     ?: return Resources.Error(
                         Exception("User UID is missing")
                     )
 
-                // Create the user profile model.
                 val userModel = UserModel(
                     uid = uid,
                     name = name,
@@ -46,14 +43,11 @@ class AuthRepositoryImpl @Inject constructor(
                     departmentId = null
                 )
 
-                // Save the profile in Firestore.
                 when (
                     val profileResult =
                         userRemoteDataSource.createUser(userModel)
                 ) {
-
                     is Resources.Success -> {
-
                         val user = profileResult.data
                             ?: return Resources.Error(
                                 Exception("User profile creation failed")
@@ -63,22 +57,18 @@ class AuthRepositoryImpl @Inject constructor(
                     }
 
                     is Resources.Error -> profileResult
-
                     Resources.Loading -> Resources.Loading
-
                     Resources.Idle -> Resources.Idle
                 }
             }
 
             is Resources.Error -> authResult
-
             Resources.Loading -> Resources.Loading
-
             Resources.Idle -> Resources.Idle
         }
     }
 
-    // LOGIN
+    // EMAIL LOGIN
     override suspend fun login(
         email: String,
         password: String
@@ -90,9 +80,7 @@ class AuthRepositoryImpl @Inject constructor(
                 password = password
             )
         ) {
-
             is Resources.Success -> {
-
                 val uid = authResult.data
                     ?: return Resources.Error(
                         Exception("User ID not found")
@@ -102,9 +90,54 @@ class AuthRepositoryImpl @Inject constructor(
             }
 
             is Resources.Error -> authResult
-
             Resources.Loading -> Resources.Loading
+            Resources.Idle -> Resources.Idle
+        }
+    }
 
+    // GOOGLE LOGIN
+    override suspend fun googleLogin(
+        idToken: String
+    ): Resources<UserEntity> {
+
+        return when (
+            val authResult = authRemoteDataSource.googleLogin(idToken)
+        ) {
+            is Resources.Success -> {
+                val googleUser = authResult.data
+                    ?: return Resources.Error(
+                        Exception("Google user information is missing")
+                    )
+
+                val userModel = UserModel(
+                    uid = googleUser.uid,
+                    name = googleUser.name,
+                    email = googleUser.email,
+                    role = UserRole.EMPLOYEE.name,
+                    departmentId = null
+                )
+
+                when (
+                    val profileResult =
+                        userRemoteDataSource.getOrCreateGoogleUser(userModel)
+                ) {
+                    is Resources.Success -> {
+                        val user = profileResult.data
+                            ?: return Resources.Error(
+                                Exception("Google user profile is empty")
+                            )
+
+                        Resources.Success(user.toEntity())
+                    }
+
+                    is Resources.Error -> profileResult
+                    Resources.Loading -> Resources.Loading
+                    Resources.Idle -> Resources.Idle
+                }
+            }
+
+            is Resources.Error -> authResult
+            Resources.Loading -> Resources.Loading
             Resources.Idle -> Resources.Idle
         }
     }
@@ -121,9 +154,7 @@ class AuthRepositoryImpl @Inject constructor(
             .mapLatest { authResult ->
 
                 when (authResult) {
-
                     is Resources.Success -> {
-
                         val uid = authResult.data
 
                         if (uid == null) {
@@ -134,14 +165,11 @@ class AuthRepositoryImpl @Inject constructor(
                     }
 
                     is Resources.Error -> authResult
-
                     Resources.Loading -> Resources.Loading
-
                     Resources.Idle -> Resources.Idle
                 }
             }
     }
-
 
     private suspend fun getUserEntity(
         uid: String
@@ -150,9 +178,7 @@ class AuthRepositoryImpl @Inject constructor(
         return when (
             val profileResult = userRemoteDataSource.getUser(uid)
         ) {
-
             is Resources.Success -> {
-
                 val userModel = profileResult.data
                     ?: return Resources.Error(
                         Exception("User profile is empty")
@@ -162,15 +188,17 @@ class AuthRepositoryImpl @Inject constructor(
             }
 
             is Resources.Error -> profileResult
-
             Resources.Loading -> Resources.Loading
-
             Resources.Idle -> Resources.Idle
         }
     }
 
-    override suspend fun getAvailableManagerCandidates(): Resources<List<UserEntity>> {
-        return when (val result = userRemoteDataSource.getAvailableManagerCandidates()) {
+    override suspend fun getAvailableManagerCandidates():
+            Resources<List<UserEntity>> {
+
+        return when (
+            val result = userRemoteDataSource.getAvailableManagerCandidates()
+        ) {
             is Resources.Success -> Resources.Success(
                 result.data?.map { it.toEntity() } ?: emptyList()
             )
@@ -190,10 +218,8 @@ class AuthRepositoryImpl @Inject constructor(
             departmentId = departmentId
         )
     }
-    // =====================================
-// EMPLOYEE MANAGEMENT
-// =====================================
 
+    // EMPLOYEE MANAGEMENT
     override suspend fun getAvailableEmployees():
             Resources<List<UserEntity>> {
 
@@ -215,7 +241,9 @@ class AuthRepositoryImpl @Inject constructor(
     ): Resources<List<UserEntity>> {
 
         return when (
-            val result = userRemoteDataSource.getDepartmentEmployees(departmentId)
+            val result = userRemoteDataSource.getDepartmentEmployees(
+                departmentId
+            )
         ) {
             is Resources.Success -> Resources.Success(
                 result.data?.map { it.toEntity() } ?: emptyList()
@@ -237,5 +265,4 @@ class AuthRepositoryImpl @Inject constructor(
             departmentId = departmentId
         )
     }
-
 }

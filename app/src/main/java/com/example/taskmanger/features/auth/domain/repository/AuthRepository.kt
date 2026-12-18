@@ -17,9 +17,14 @@ interface AuthRepository {
         password: String
     ): Resources<UserEntity>
 
+    suspend fun googleLogin(
+        idToken: String
+    ): Resources<UserEntity>
+
     suspend fun logout(): Resources<Unit>
 
     fun observeAuthState(): Flow<Resources<UserEntity?>>
+
     suspend fun getAvailableManagerCandidates(): Resources<List<UserEntity>>
 
     suspend fun assignManagerToDepartment(
