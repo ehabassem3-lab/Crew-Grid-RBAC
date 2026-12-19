@@ -34,9 +34,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.taskmanger.R
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
+import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.ui.components.AppTextField
 import com.example.taskmanger.features.ui.components.AuthScaffold
 import com.example.taskmanger.features.ui.components.ErrorBanner
@@ -51,7 +53,8 @@ import kotlin.math.roundToInt
 fun LoginScreen(
     state: AuthState,
     onAction: (AuthEvent) -> Unit,
-    onNavigateToRegister: () -> Unit
+    onNavigateToRegister: () -> Unit,
+    authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val isLoading = state.user is Resources.Loading
     val errorMessage = (state.user as? Resources.Error)?.message
@@ -66,6 +69,7 @@ fun LoginScreen(
     var lastError = remember { errorMessage.orEmpty() }
 
     val shake = remember { Animatable(0f) }
+
 
     LaunchedEffect(errorMessage) {
         if (errorMessage != null) {

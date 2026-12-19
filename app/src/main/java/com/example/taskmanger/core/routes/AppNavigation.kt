@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,8 +42,9 @@ fun AppNavigation(
     val context = LocalContext.current
     val webClientId = stringResource(R.string.default_web_client_id)
 
-    val googleSignInManager = GoogleSignInManager()
-
+    val googleSignInManager = remember {
+        GoogleSignInManager()
+    }
     var splashFinished by rememberSaveable {
         mutableStateOf(false)
     }

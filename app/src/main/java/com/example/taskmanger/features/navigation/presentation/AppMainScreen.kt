@@ -40,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
 import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
@@ -69,6 +69,7 @@ import com.example.taskmanger.features.navigation.presentation.screens.ProfileSc
 import com.example.taskmanger.features.notifications.presentation.screens.NotificationsScreen
 import com.example.taskmanger.features.tasks.presentation.screens.TasksScreen
 import com.example.taskmanger.features.team.presentation.screens.EmployeeManagementScreen
+import com.example.taskmanger.features.team.presentation.screens.ManagersScreen
 import com.example.taskmanger.features.utilities.Resources
 
 /** Which way the next screen should travel in. */
@@ -93,6 +94,12 @@ fun AppMainScreen(
     onLogout: () -> Unit,
     onRetry: (() -> Unit)? = null,
 ) {
+
+    var savedStack by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+    var stackOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var direction by remember { mutableStateOf(NavDirection.Forward) }
+
     val user = (state.user as? Resources.Success)?.data
 
     if (user == null) {
@@ -113,44 +120,45 @@ fun AppMainScreen(
         UserRole.EMPLOYEE -> "home"
     }
 
-    // A real back stack: survives rotation, and the system back button works.
-    var backStack by rememberSaveable(user.uid, user.role) {
-        mutableStateOf(arrayListOf(startRoute))
+    // A different user (login or logout) starts at their home screen. A recreated activity
+    // for the same user keeps its place.
+    LaunchedEffect(user.uid) {
+        if (stackOwner != user.uid) {
+            stackOwner = user.uid
+            savedStack = arrayListOf(startRoute)
+            pendingTaskId = null
+        }
     }
-    var direction by remember { mutableStateOf(NavDirection.Forward) }
+
+    fun currentStack(): List<String> = savedStack.ifEmpty { listOf(startRoute) }
+
+    val backStack = currentStack()
     val selectedRoute = backStack.last()
-    var pendingTaskId by rememberSaveable(user.uid) {
-        mutableStateOf<String?>(null)
-    }
     val haptics = LocalHapticFeedback.current
 
     // Switching tabs replaces the stack.
     fun selectTab(route: String) {
-        // Always read the live back stack here. A captured `selectedRoute` can be stale
-        // by the time a tap arrives, which made some tabs look unresponsive.
-        val current = backStack.last()
-        // Re-tapping the current root tab does nothing; anything else always navigates.
-        if (route == current && backStack.size == 1) return
+        // Read the live stack here; a captured value can be stale by the time a tap arrives.
+        val stack = currentStack()
+        val current = stack.last()
+        if (route == current && stack.size == 1) return
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         direction = if (TabOrder.indexOf(route) >= TabOrder.indexOf(current))
             NavDirection.Forward else NavDirection.Backward
-        backStack = arrayListOf(route)
+        savedStack = arrayListOf(route)
     }
 
     // Drilling into a detail screen pushes onto the stack.
     fun push(route: String) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         direction = NavDirection.Forward
-        backStack = ArrayList(backStack + route)
+        savedStack = ArrayList(currentStack() + route)
     }
 
     fun pop() {
         direction = NavDirection.Backward
-        backStack = if (backStack.size > 1) {
-            ArrayList(backStack.dropLast(1))
-        } else {
-            arrayListOf(startRoute)
-        }
+        val stack = currentStack()
+        savedStack = if (stack.size > 1) ArrayList(stack.dropLast(1)) else arrayListOf(startRoute)
     }
 
     // Back from any screen goes up one level, then to the home tab, then leaves the app.
@@ -216,11 +224,7 @@ fun AppMainScreen(
 
                     "departments" -> DepartmentsScreen()
 
-                    "managers" -> ComingSoonScreen(
-                        title = "Managers",
-                        message = "Manager profiles and performance will live here. We're building it next.",
-                        onBack = ::pop
-                    )
+                    "managers" -> ManagersScreen()
 
                     "organization_tasks" -> ComingSoonScreen(
                         title = "Organization tasks",
@@ -233,9 +237,7 @@ fun AppMainScreen(
                     "tasks" -> TasksScreen(
                         user = user,
                         targetTaskId = pendingTaskId,
-                        onTargetTaskHandled = {
-                            pendingTaskId = null
-                        }
+                        onTargetTaskHandled = { pendingTaskId = null }
                     )
 
                     "team" -> EmployeeManagementScreen()

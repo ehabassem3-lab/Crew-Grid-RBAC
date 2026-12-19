@@ -265,4 +265,22 @@ class AuthRepositoryImpl @Inject constructor(
             departmentId = departmentId
         )
     }
+
+
+    override suspend fun getManagers(): Resources<List<UserEntity>> {
+        return when (val result = userRemoteDataSource.getManagers()) {
+            is Resources.Success -> {
+                Resources.Success(
+                    result.data?.map { it.toEntity() } ?: emptyList()
+                )
+            }
+
+            is Resources.Error -> result
+
+            Resources.Loading -> Resources.Loading
+
+            Resources.Idle -> Resources.Idle
+        }
+    }
+
 }
