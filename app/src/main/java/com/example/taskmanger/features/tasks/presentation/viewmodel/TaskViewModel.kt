@@ -9,14 +9,18 @@ import com.example.taskmanger.features.auth.domain.repository.AuthRepository
 import com.example.taskmanger.features.tasks.domain.entities.TaskEntity
 import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.example.taskmanger.features.tasks.domain.entities.CompletionRequestStatus
+import com.example.taskmanger.features.tasks.domain.entities.DirectorApprovalStatus
 import com.example.taskmanger.features.tasks.domain.usecase.CreateTaskUseCase
 import com.example.taskmanger.features.tasks.domain.usecase.ObserveMyTasksUseCase
 import com.example.taskmanger.features.tasks.domain.usecase.ObserveDepartmentTasksUseCase
 import com.example.taskmanger.features.tasks.domain.usecase.UpdateTaskStatusUseCase
 import com.example.taskmanger.features.tasks.domain.usecase.RequestTaskCompletionUseCase
 import com.example.taskmanger.features.tasks.domain.usecase.ReviewTaskCompletionUseCase
+import com.example.taskmanger.features.tasks.domain.usecase.SubmitTaskForDirectorReviewUseCase
+import com.example.taskmanger.features.tasks.domain.usecase.ReviewDirectorTaskCompletionUseCase
 import com.example.taskmanger.features.team.domain.usecase.GetDepartmentEmployeesUseCase
 import com.example.taskmanger.features.tasks.presentation.events.TaskEvent
+import com.example.taskmanger.features.tasks.presentation.states.TaskState
 import com.example.taskmanger.features.utilities.Resources
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -39,7 +43,9 @@ class TaskViewModel @Inject constructor(
     private val updateTaskStatusUseCase: UpdateTaskStatusUseCase,
     private val getDepartmentEmployeesUseCase: GetDepartmentEmployeesUseCase,
     private val requestTaskCompletionUseCase: RequestTaskCompletionUseCase,
-    private val reviewTaskCompletionUseCase: ReviewTaskCompletionUseCase
+    private val reviewTaskCompletionUseCase: ReviewTaskCompletionUseCase,
+    private val submitTaskForDirectorReviewUseCase: SubmitTaskForDirectorReviewUseCase,
+    private val reviewDirectorTaskCompletionUseCase: ReviewDirectorTaskCompletionUseCase
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TaskState())
@@ -87,9 +93,23 @@ class TaskViewModel @Inject constructor(
                 comment = event.comment
             )
 
+            is TaskEvent.SubmitTaskForDirectorReview ->
+                submitTaskForDirectorReview(event.taskId)
+
+            is TaskEvent.ReviewDirectorTaskCompletion ->
+                reviewDirectorTaskCompletion(
+                    taskId = event.taskId,
+                    approved = event.approved,
+                    comment = event.comment
+                )
+
             TaskEvent.ClearMessages -> clearMessages()
         }
     }
+
+    // =========================================
+    // LOAD CURRENT USER
+    // =========================================
 
     private fun loadCurrentUser() {
         viewModelScope.launch {
@@ -143,6 +163,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    // =========================================
+    // INITIALIZE
+    // =========================================
+
     private fun initialize(user: UserEntity) {
         if (
             currentUser?.uid == user.uid &&
@@ -177,7 +201,9 @@ class TaskViewModel @Inject constructor(
 
             if (departmentId.isNullOrBlank()) {
                 val error = Resources.Error(
-                    exception = IllegalStateException("Manager has no assigned department"),
+                    exception = IllegalStateException(
+                        "Manager has no assigned department"
+                    ),
                     message = "Your account has no assigned department."
                 )
 
@@ -193,6 +219,10 @@ class TaskViewModel @Inject constructor(
             }
         }
     }
+
+    // =========================================
+    // DEPARTMENT EMPLOYEES
+    // =========================================
 
     private fun loadDepartmentEmployees(departmentId: String) {
         viewModelScope.launch {
@@ -223,6 +253,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    // =========================================
+    // OBSERVE MY TASKS
+    // =========================================
+
     private fun observeMyTasks(userId: String) {
         myTasksJob = viewModelScope.launch {
             Log.d("TASK_LIST_DEBUG", "Starting task listener for UID: $userId")
@@ -241,7 +275,8 @@ class TaskViewModel @Inject constructor(
                         it.copy(
                             myTasks = Resources.Error(
                                 exception = exception,
-                                message = exception.message ?: "Failed to load tasks."
+                                message = exception.message
+                                    ?: "Failed to load tasks."
                             )
                         )
                     }
@@ -287,6 +322,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    // =========================================
+    // OBSERVE DEPARTMENT TASKS
+    // =========================================
+
     private fun observeDepartmentTasks(departmentId: String) {
         departmentTasksJob = viewModelScope.launch {
             observeDepartmentTasksUseCase(departmentId)
@@ -310,6 +349,10 @@ class TaskViewModel @Inject constructor(
                 }
         }
     }
+
+    // =========================================
+    // CREATE TASK - MANAGER → EMPLOYEE
+    // =========================================
 
     private fun createTask(
         title: String,
@@ -403,6 +446,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    // =========================================
+    // UPDATE TASK STATUS
+    // =========================================
+
     private fun updateTaskStatus(
         taskId: String,
         status: TaskStatus
@@ -471,7 +518,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
-    // Employee submits a task for manager review.
+    // =========================================
+    // EMPLOYEE → MANAGER COMPLETION REQUEST
+    // =========================================
+
     private fun requestTaskCompletion(taskId: String) {
         val employee = currentUser
 
@@ -498,11 +548,9 @@ class TaskViewModel @Inject constructor(
                 it.copy(errorMessage = "This task cannot be submitted for review.")
             }
             return
-
         }
 
         viewModelScope.launch {
-
             _state.update {
                 it.copy(
                     requestCompletionResult = Resources.Loading,
@@ -559,8 +607,10 @@ class TaskViewModel @Inject constructor(
         }
     }
 
-    // Manager approves or rejects an employee's completion request.
-    // Manager approves or rejects an employee's completion request.
+    // =========================================
+    // MANAGER → EMPLOYEE COMPLETION REVIEW
+    // =========================================
+
     private fun reviewTaskCompletion(
         taskId: String,
         approved: Boolean,
@@ -600,25 +650,21 @@ class TaskViewModel @Inject constructor(
             return
         }
 
-        // Debug information
         Log.d(
             "TASK_REVIEW_DEBUG",
             """
-        Manager UID: ${manager.uid}
-        Manager Role: ${manager.role}
-        Manager Department: ${manager.departmentId}
-
-        Task ID: ${task.taskId}
-        Task Department: ${task.departmentId}
-        Task Assigned By: ${task.assignedBy}
-        Task Assigned To: ${task.assignedTo}
-
-        Request Status: ${task.completionRequestStatus}
-        Task Status: ${task.status}
-
-        Approved: $approved
-        Comment: $comment
-        """.trimIndent()
+            Manager UID: ${manager.uid}
+            Manager Role: ${manager.role}
+            Manager Department: ${manager.departmentId}
+            Task ID: ${task.taskId}
+            Task Department: ${task.departmentId}
+            Task Assigned By: ${task.assignedBy}
+            Task Assigned To: ${task.assignedTo}
+            Request Status: ${task.completionRequestStatus}
+            Task Status: ${task.status}
+            Approved: $approved
+            Comment: $comment
+            """.trimIndent()
         )
 
         viewModelScope.launch {
@@ -684,11 +730,7 @@ class TaskViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(
-                    "TASK_REVIEW_DEBUG",
-                    "Unexpected review error",
-                    e
-                )
+                Log.e("TASK_REVIEW_DEBUG", "Unexpected review error", e)
 
                 _state.update {
                     it.copy(
@@ -700,6 +742,219 @@ class TaskViewModel @Inject constructor(
             }
         }
     }
+
+    // =========================================
+    // MANAGER → DIRECTOR SUBMISSION
+    // =========================================
+
+    private fun submitTaskForDirectorReview(taskId: String) {
+        val manager = currentUser
+
+        if (
+            manager == null ||
+            manager.role != UserRole.MANAGER ||
+            manager.departmentId.isNullOrBlank()
+        ) {
+            _state.update {
+                it.copy(
+                    errorMessage = "Only an assigned manager can submit tasks for Director approval."
+                )
+            }
+            return
+        }
+
+        val task = (_state.value.departmentTasks as? Resources.Success)
+            ?.data
+            ?.find { it.taskId == taskId }
+
+        if (
+            task == null ||
+            task.assignedTo != manager.uid ||
+            task.assignedBy.isBlank() ||
+            task.status != TaskStatus.IN_PROGRESS ||
+            task.directorApprovalStatus !in listOf(
+                DirectorApprovalStatus.NONE,
+                DirectorApprovalStatus.REJECTED
+            )
+        ) {
+            _state.update {
+                it.copy(
+                    errorMessage = "This task cannot be submitted for Director approval."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    submitDirectorReviewResult = Resources.Loading,
+                    errorMessage = null,
+                    successMessage = null
+                )
+            }
+
+            try {
+                when (
+                    val result = submitTaskForDirectorReviewUseCase(
+                        taskId = taskId,
+                        managerId = manager.uid
+                    )
+                ) {
+                    is Resources.Success -> {
+                        _state.update {
+                            it.copy(
+                                submitDirectorReviewResult = result,
+                                successMessage = "Task submitted to the Director successfully!"
+                            )
+                        }
+                    }
+
+                    is Resources.Error -> {
+                        _state.update {
+                            it.copy(
+                                submitDirectorReviewResult = result,
+                                errorMessage = result.message
+                                    ?: "Failed to submit task for Director approval."
+                            )
+                        }
+                    }
+
+                    Resources.Loading -> {
+                        _state.update {
+                            it.copy(
+                                submitDirectorReviewResult = Resources.Loading
+                            )
+                        }
+                    }
+
+                    Resources.Idle -> {
+                        _state.update {
+                            it.copy(
+                                submitDirectorReviewResult = Resources.Idle
+                            )
+                        }
+                    }
+                }
+
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        submitDirectorReviewResult = Resources.Error(e),
+                        errorMessage = e.message
+                            ?: "Failed to submit task for Director approval."
+                    )
+                }
+            }
+        }
+    }
+
+    // =========================================
+    // DIRECTOR → MANAGER COMPLETION REVIEW
+    // =========================================
+
+    private fun reviewDirectorTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        comment: String?
+    ) {
+        val director = currentUser
+
+        if (director == null || director.role != UserRole.DIRECTOR) {
+            _state.update {
+                it.copy(
+                    errorMessage = "Only the Director can review Manager task completion."
+                )
+            }
+            return
+        }
+
+        if (!approved && comment.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    errorMessage = "A comment is required when rejecting a task."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    reviewDirectorCompletionResult = Resources.Loading,
+                    errorMessage = null,
+                    successMessage = null
+                )
+            }
+
+            try {
+                when (
+                    val result = reviewDirectorTaskCompletionUseCase(
+                        taskId = taskId,
+                        approved = approved,
+                        directorId = director.uid,
+                        comment = comment?.trim()?.takeIf { it.isNotEmpty() }
+                    )
+                ) {
+                    is Resources.Success -> {
+                        _state.update {
+                            it.copy(
+                                reviewDirectorCompletionResult = result,
+                                successMessage = if (approved) {
+                                    "Manager task approved successfully!"
+                                } else {
+                                    "Manager task rejected successfully. The Manager can resubmit it."
+                                }
+                            )
+                        }
+                    }
+
+                    is Resources.Error -> {
+                        _state.update {
+                            it.copy(
+                                reviewDirectorCompletionResult = result,
+                                errorMessage = result.message
+                                    ?: "Failed to review Manager task."
+                            )
+                        }
+                    }
+
+                    Resources.Loading -> {
+                        _state.update {
+                            it.copy(
+                                reviewDirectorCompletionResult = Resources.Loading
+                            )
+                        }
+                    }
+
+                    Resources.Idle -> {
+                        _state.update {
+                            it.copy(
+                                reviewDirectorCompletionResult = Resources.Idle
+                            )
+                        }
+                    }
+                }
+
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        reviewDirectorCompletionResult = Resources.Error(e),
+                        errorMessage = e.message
+                            ?: "Failed to review Manager task."
+                    )
+                }
+            }
+        }
+    }
+
+    // =========================================
+    // CLEAR MESSAGES
+    // =========================================
 
     private fun clearMessages() {
         _state.update {

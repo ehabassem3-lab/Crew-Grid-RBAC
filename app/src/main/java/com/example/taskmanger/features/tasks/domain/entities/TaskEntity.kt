@@ -13,14 +13,23 @@ data class TaskEntity(
     val createdAt: Long = 0L,
     val dueDate: Long? = null,
 
-    // Completion request information
+    // Employee → Manager completion request
     val completionRequestStatus: CompletionRequestStatus =
         CompletionRequestStatus.NONE,
 
     val completionRequestedAt: Long? = null,
 
-    // Manager review information
+    // Manager review of Employee completion
     val reviewedAt: Long? = null,
     val reviewedBy: String? = null,
-    val managerComment: String? = null
+    val managerComment: String? = null,
+
+    // Manager → Director completion approval
+    val directorApprovalStatus: DirectorApprovalStatus =
+        DirectorApprovalStatus.NONE,
+
+    val directorApprovalRequestedAt: Long? = null,
+    val directorReviewedAt: Long? = null,
+    val directorReviewedBy: String? = null,
+    val directorComment: String? = null
 )
