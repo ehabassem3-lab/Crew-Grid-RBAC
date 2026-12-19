@@ -1,4 +1,4 @@
-package com.example.taskmanger.features.tasks.presentation.viewmodel
+package com.example.taskmanger.features.tasks.presentation.states
 
 import com.example.taskmanger.features.auth.domain.entities.UserEntity
 import com.example.taskmanger.features.tasks.domain.entities.TaskEntity
@@ -13,6 +13,10 @@ data class TaskState(
     val updateTaskResult: Resources<Unit> = Resources.Idle,
     val requestCompletionResult: Resources<Unit> = Resources.Idle,
     val reviewCompletionResult: Resources<Unit> = Resources.Idle,
+
+    // Manager → Director approval results
+    val submitDirectorReviewResult: Resources<Unit> = Resources.Idle,
+    val reviewDirectorCompletionResult: Resources<Unit> = Resources.Idle,
 
     val isInitialized: Boolean = false,
     val successMessage: String? = null,

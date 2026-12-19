@@ -63,6 +63,7 @@ import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
 import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
 import com.example.taskmanger.features.departments.presentation.screens.ManagerDashboardScreen
 import com.example.taskmanger.features.director.presentation.screens.DirectorDashboardScreen
+import com.example.taskmanger.features.director.presentation.screens.OrganizationTasksScreen
 import com.example.taskmanger.features.navigation.presentation.components.AppBottomBar
 import com.example.taskmanger.features.navigation.presentation.screens.EmployeeHomeScreen
 import com.example.taskmanger.features.navigation.presentation.screens.ProfileScreen
@@ -94,7 +95,9 @@ fun AppMainScreen(
     onLogout: () -> Unit,
     onRetry: (() -> Unit)? = null,
 ) {
-
+    // Navigation state is declared BEFORE the loading/error early return below. If it lived after
+    // it, any moment where the profile reads as Loading (which can happen when the activity is
+    // recreated by rotation or a dark-mode switch) would drop it and send you back to the first tab.
     var savedStack by rememberSaveable { mutableStateOf(ArrayList<String>()) }
     var stackOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -226,9 +229,8 @@ fun AppMainScreen(
 
                     "managers" -> ManagersScreen()
 
-                    "organization_tasks" -> ComingSoonScreen(
-                        title = "Organization tasks",
-                        message = "See every task across all departments in one place. Coming soon.",
+                    "organization_tasks" -> OrganizationTasksScreen(
+                        director = user,
                         onBack = ::pop
                     )
 

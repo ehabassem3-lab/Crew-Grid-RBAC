@@ -167,14 +167,12 @@ class TaskRemoteDataSourceImpl @Inject constructor(
     // EMPLOYEE COMPLETION REQUEST
     // =========================================
 
-
     override suspend fun requestTaskCompletion(
         taskId: String
     ): Resources<Unit> {
         return try {
             val taskDocument = tasksCollection.document(taskId)
 
-            // Get the task to identify its assigned manager.
             val taskSnapshot = taskDocument.get().await()
 
             if (!taskSnapshot.exists()) {
@@ -196,7 +194,6 @@ class TaskRemoteDataSourceImpl @Inject constructor(
             val taskTitle = taskSnapshot.getString("title")
                 ?: "Untitled task"
 
-            // Create a notification for the manager.
             val notificationDocument =
                 firestore.collection("notifications").document()
 
@@ -211,7 +208,6 @@ class TaskRemoteDataSourceImpl @Inject constructor(
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
-            // Update task and create notification atomically.
             val batch = firestore.batch()
 
             batch.update(
@@ -242,9 +238,8 @@ class TaskRemoteDataSourceImpl @Inject constructor(
         }
     }
 
-
     // =========================================
-    // MANAGER REVIEWS COMPLETION REQUEST
+    // MANAGER REVIEWS EMPLOYEE COMPLETION
     // =========================================
 
     override suspend fun reviewTaskCompletion(
@@ -297,4 +292,269 @@ class TaskRemoteDataSourceImpl @Inject constructor(
             )
         }
     }
+
+    // =========================================
+    // MANAGER → DIRECTOR SUBMISSION
+    // =========================================
+
+    override suspend fun submitTaskForDirectorReview(
+        taskId: String,
+        managerId: String
+    ): Resources<Unit> {
+        return try {
+            val taskDocument = tasksCollection.document(taskId)
+            val taskSnapshot = taskDocument.get().await()
+
+            if (!taskSnapshot.exists()) {
+                return Resources.Error(
+                    exception = Exception("Task not found."),
+                    message = "The requested task could not be found."
+                )
+            }
+
+            val assignedTo = taskSnapshot.getString("assignedTo")
+            val directorId = taskSnapshot.getString("assignedBy")
+            val status = taskSnapshot.getString("status")
+            val approvalStatus =
+                taskSnapshot.getString("directorApprovalStatus") ?: "NONE"
+
+            if (assignedTo != managerId) {
+                return Resources.Error(
+                    exception = Exception("Unauthorized manager."),
+                    message = "You are not assigned to this task."
+                )
+            }
+
+            if (directorId.isNullOrBlank()) {
+                return Resources.Error(
+                    exception = Exception("Director ID is missing."),
+                    message = "Could not identify the Director responsible for this task."
+                )
+            }
+
+            if (status != "IN_PROGRESS") {
+                return Resources.Error(
+                    exception = Exception("Invalid task status."),
+                    message = "Only tasks in progress can be submitted for approval."
+                )
+            }
+
+            if (approvalStatus !in listOf("NONE", "REJECTED")) {
+                return Resources.Error(
+                    exception = Exception("Task already submitted."),
+                    message = "This task is already awaiting or has received Director approval."
+                )
+            }
+
+            val taskTitle = taskSnapshot.getString("title")
+                ?: "Untitled task"
+
+            val notificationDocument =
+                firestore.collection("notifications").document()
+
+            val notificationData = mapOf(
+                "notificationId" to notificationDocument.id,
+                "recipientId" to directorId,
+                "title" to "Task Awaiting Approval",
+                "message" to "The Manager has submitted a task for your approval: $taskTitle",
+                "type" to "DIRECTOR_APPROVAL_REQUESTED",
+                "taskId" to taskId,
+                "isRead" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = firestore.batch()
+
+            batch.update(
+                taskDocument,
+                mapOf(
+                    "directorApprovalStatus" to "PENDING",
+                    "directorApprovalRequestedAt" to
+                            FieldValue.serverTimestamp(),
+                    "directorReviewedAt" to null,
+                    "directorReviewedBy" to null,
+                    "directorComment" to null
+                )
+            )
+
+            batch.set(notificationDocument, notificationData)
+
+            batch.commit().await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message
+                    ?: "Failed to submit task for Director approval."
+            )
+        }
+    }
+
+    // =========================================
+    // DIRECTOR REVIEWS MANAGER COMPLETION
+    // =========================================
+
+    override suspend fun reviewDirectorTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        directorId: String,
+        comment: String?
+    ): Resources<Unit> {
+        return try {
+
+            if (!approved && comment.isNullOrBlank()) {
+                return Resources.Error(
+                    exception = IllegalArgumentException(
+                        "A rejection comment is required."
+                    ),
+                    message = "Please enter a reason for rejecting this task."
+                )
+            }
+
+            val taskDocument = tasksCollection.document(taskId)
+            val taskSnapshot = taskDocument.get().await()
+
+            if (!taskSnapshot.exists()) {
+                return Resources.Error(
+                    exception = Exception("Task not found."),
+                    message = "The requested task could not be found."
+                )
+            }
+
+            val assignedBy = taskSnapshot.getString("assignedBy")
+            val managerId = taskSnapshot.getString("assignedTo")
+            val approvalStatus =
+                taskSnapshot.getString("directorApprovalStatus") ?: "NONE"
+
+            if (assignedBy != directorId) {
+                return Resources.Error(
+                    exception = Exception("Unauthorized Director."),
+                    message = "You are not authorized to review this task."
+                )
+            }
+
+            if (approvalStatus != "PENDING") {
+                return Resources.Error(
+                    exception = Exception("No pending approval."),
+                    message = "This task has no pending Director approval request."
+                )
+            }
+
+            if (managerId.isNullOrBlank()) {
+                return Resources.Error(
+                    exception = Exception("Manager ID is missing."),
+                    message = "Could not identify the Manager responsible for this task."
+                )
+            }
+
+            val taskTitle = taskSnapshot.getString("title")
+                ?: "Untitled task"
+
+            val notificationDocument =
+                firestore.collection("notifications").document()
+
+            val approvalStatusValue =
+                if (approved) "APPROVED" else "REJECTED"
+
+            val taskStatusValue =
+                if (approved) "COMPLETED" else "IN_PROGRESS"
+
+            val cleanComment = comment
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+
+            val notificationData = mapOf(
+                "notificationId" to notificationDocument.id,
+                "recipientId" to managerId,
+                "title" to if (approved) {
+                    "Task Approved"
+                } else {
+                    "Task Rejected"
+                },
+                "message" to if (approved) {
+                    "The Director approved your completed task: $taskTitle"
+                } else {
+                    "The Director rejected your completed task: $taskTitle. Please review the feedback."
+                },
+                "type" to if (approved) {
+                    "DIRECTOR_APPROVAL_ACCEPTED"
+                } else {
+                    "DIRECTOR_APPROVAL_REJECTED"
+                },
+                "taskId" to taskId,
+                "isRead" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = firestore.batch()
+
+            batch.update(
+                taskDocument,
+                mapOf(
+                    "directorApprovalStatus" to approvalStatusValue,
+                    "status" to taskStatusValue,
+                    "directorReviewedAt" to FieldValue.serverTimestamp(),
+                    "directorReviewedBy" to directorId,
+                    "directorComment" to cleanComment
+                )
+            )
+
+            batch.set(notificationDocument, notificationData)
+
+            batch.commit().await()
+
+            Resources.Success(Unit)
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Resources.Error(
+                exception = e,
+                message = e.message
+                    ?: "Failed to review Director approval request."
+            )
+        }
+    }
+
+    override fun observeTasksAssignedByDirector(
+        directorId: String
+    ): Flow<Resources<List<TaskModel>>> = callbackFlow {
+
+        val listener: ListenerRegistration =
+            tasksCollection
+                .whereEqualTo("assignedBy", directorId)
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        trySend(
+                            Resources.Error(
+                                exception = error,
+                                message = error.message
+                                    ?: "Failed to load organization tasks."
+                            )
+                        )
+                        return@addSnapshotListener
+                    }
+
+                    if (snapshot != null) {
+                        val tasks = snapshot.documents.map { document ->
+                            TaskModel.fromMap(
+                                map = document.data ?: emptyMap(),
+                                documentId = document.id
+                            )
+                        }
+
+                        trySend(Resources.Success(tasks))
+                    }
+                }
+
+        awaitClose {
+            listener.remove()
+        }
+    }
+
 }

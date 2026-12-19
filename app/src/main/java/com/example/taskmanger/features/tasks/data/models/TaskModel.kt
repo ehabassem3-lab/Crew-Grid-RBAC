@@ -1,6 +1,7 @@
 package com.example.taskmanger.features.tasks.data.models
 
 import com.example.taskmanger.features.tasks.domain.entities.CompletionRequestStatus
+import com.example.taskmanger.features.tasks.domain.entities.DirectorApprovalStatus
 import com.example.taskmanger.features.tasks.domain.entities.TaskEntity
 import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.google.firebase.Timestamp
@@ -16,14 +17,21 @@ data class TaskModel(
     val createdAt: Long = 0L,
     val dueDate: Long? = null,
 
-    // Completion request
+    // Employee → Manager completion request
     val completionRequestStatus: String = "NONE",
     val completionRequestedAt: Long? = null,
 
     // Manager review
     val reviewedAt: Long? = null,
     val reviewedBy: String? = null,
-    val managerComment: String? = null
+    val managerComment: String? = null,
+
+    // Manager → Director completion approval
+    val directorApprovalStatus: String = "NONE",
+    val directorApprovalRequestedAt: Long? = null,
+    val directorReviewedAt: Long? = null,
+    val directorReviewedBy: String? = null,
+    val directorComment: String? = null
 ) {
 
     fun toEntity(): TaskEntity {
@@ -49,7 +57,16 @@ data class TaskModel(
             completionRequestedAt = completionRequestedAt,
             reviewedAt = reviewedAt,
             reviewedBy = reviewedBy,
-            managerComment = managerComment
+            managerComment = managerComment,
+
+            directorApprovalStatus = runCatching {
+                DirectorApprovalStatus.valueOf(directorApprovalStatus)
+            }.getOrDefault(DirectorApprovalStatus.NONE),
+
+            directorApprovalRequestedAt = directorApprovalRequestedAt,
+            directorReviewedAt = directorReviewedAt,
+            directorReviewedBy = directorReviewedBy,
+            directorComment = directorComment
         )
     }
 
@@ -67,11 +84,19 @@ data class TaskModel(
             "dueDate" to dueDate?.toTimestampOrNull(),
 
             "completionRequestStatus" to completionRequestStatus,
-            "completionRequestedAt" to completionRequestedAt?.toTimestampOrNull(),
+            "completionRequestedAt" to
+                    completionRequestedAt?.toTimestampOrNull(),
 
             "reviewedAt" to reviewedAt?.toTimestampOrNull(),
             "reviewedBy" to reviewedBy,
-            "managerComment" to managerComment
+            "managerComment" to managerComment,
+
+            "directorApprovalStatus" to directorApprovalStatus,
+            "directorApprovalRequestedAt" to
+                    directorApprovalRequestedAt?.toTimestampOrNull(),
+            "directorReviewedAt" to directorReviewedAt?.toTimestampOrNull(),
+            "directorReviewedBy" to directorReviewedBy,
+            "directorComment" to directorComment
         )
     }
 
@@ -109,7 +134,24 @@ data class TaskModel(
                         ?.toDate()?.time,
 
                 reviewedBy = map["reviewedBy"] as? String,
-                managerComment = map["managerComment"] as? String
+                managerComment = map["managerComment"] as? String,
+
+                directorApprovalStatus =
+                    map["directorApprovalStatus"] as? String ?: "NONE",
+
+                directorApprovalRequestedAt =
+                    (map["directorApprovalRequestedAt"] as? Timestamp)
+                        ?.toDate()?.time,
+
+                directorReviewedAt =
+                    (map["directorReviewedAt"] as? Timestamp)
+                        ?.toDate()?.time,
+
+                directorReviewedBy =
+                    map["directorReviewedBy"] as? String,
+
+                directorComment =
+                    map["directorComment"] as? String
             )
         }
     }

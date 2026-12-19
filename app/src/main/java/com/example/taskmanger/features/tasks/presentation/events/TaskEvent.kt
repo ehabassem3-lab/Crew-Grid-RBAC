@@ -1,7 +1,7 @@
 package com.example.taskmanger.features.tasks.presentation.events
 
-import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.example.taskmanger.features.auth.domain.entities.UserEntity
+import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 
 sealed interface TaskEvent {
 
@@ -21,11 +21,23 @@ sealed interface TaskEvent {
         val status: TaskStatus
     ) : TaskEvent
 
+    // Employee → Manager
     data class RequestTaskCompletion(
         val taskId: String
     ) : TaskEvent
 
     data class ReviewTaskCompletion(
+        val taskId: String,
+        val approved: Boolean,
+        val comment: String? = null
+    ) : TaskEvent
+
+    // Manager → Director
+    data class SubmitTaskForDirectorReview(
+        val taskId: String
+    ) : TaskEvent
+
+    data class ReviewDirectorTaskCompletion(
         val taskId: String,
         val approved: Boolean,
         val comment: String? = null

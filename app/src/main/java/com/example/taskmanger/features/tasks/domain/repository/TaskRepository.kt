@@ -19,11 +19,17 @@ interface TaskRepository {
         departmentId: String
     ): Flow<Resources<List<TaskEntity>>>
 
+    // Director: tasks assigned by this Director
+    fun observeTasksAssignedByDirector(
+        directorId: String
+    ): Flow<Resources<List<TaskEntity>>>
+
     suspend fun updateTaskStatus(
         taskId: String,
         status: TaskStatus
     ): Resources<Unit>
 
+    // Employee → Manager
     suspend fun requestTaskCompletion(
         taskId: String
     ): Resources<Unit>
@@ -32,6 +38,19 @@ interface TaskRepository {
         taskId: String,
         approved: Boolean,
         managerId: String,
+        comment: String?
+    ): Resources<Unit>
+
+    // Manager → Director
+    suspend fun submitTaskForDirectorReview(
+        taskId: String,
+        managerId: String
+    ): Resources<Unit>
+
+    suspend fun reviewDirectorTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        directorId: String,
         comment: String?
     ): Resources<Unit>
 }

@@ -32,7 +32,12 @@ class TaskRepositoryImpl @Inject constructor(
             completionRequestedAt = task.completionRequestedAt,
             reviewedAt = task.reviewedAt,
             reviewedBy = task.reviewedBy,
-            managerComment = task.managerComment
+            managerComment = task.managerComment,
+            directorApprovalStatus = task.directorApprovalStatus.name,
+            directorApprovalRequestedAt = task.directorApprovalRequestedAt,
+            directorReviewedAt = task.directorReviewedAt,
+            directorReviewedBy = task.directorReviewedBy,
+            directorComment = task.directorComment
         )
 
         return when (val result = remoteDataSource.createTask(model)) {
@@ -110,4 +115,55 @@ class TaskRepositoryImpl @Inject constructor(
             comment = comment
         )
     }
+
+    override suspend fun submitTaskForDirectorReview(
+        taskId: String,
+        managerId: String
+    ): Resources<Unit> {
+        return remoteDataSource.submitTaskForDirectorReview(
+            taskId = taskId,
+            managerId = managerId
+        )
+    }
+
+    override suspend fun reviewDirectorTaskCompletion(
+        taskId: String,
+        approved: Boolean,
+        directorId: String,
+        comment: String?
+    ): Resources<Unit> {
+        return remoteDataSource.reviewDirectorTaskCompletion(
+            taskId = taskId,
+            approved = approved,
+            directorId = directorId,
+            comment = comment
+        )
+    }
+
+    override fun observeTasksAssignedByDirector(
+        directorId: String
+    ): Flow<Resources<List<TaskEntity>>> {
+
+        return remoteDataSource
+            .observeTasksAssignedByDirector(directorId)
+            .map { result ->
+
+                when (result) {
+
+                    is Resources.Success -> {
+                        Resources.Success(
+                            result.data?.map { it.toEntity() }
+                                ?: emptyList()
+                        )
+                    }
+
+                    is Resources.Error -> result
+
+                    Resources.Loading -> Resources.Loading
+
+                    Resources.Idle -> Resources.Idle
+                }
+            }
+    }
+
 }
