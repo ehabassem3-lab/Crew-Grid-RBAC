@@ -76,6 +76,17 @@ class AuthViewModel @Inject constructor(
             AuthEvent.Logout -> logout()
 
             AuthEvent.ClearMessages -> clearMessages()
+          
+        }
+    }
+
+    private fun clearCredentials() {
+        viewModelScope.launch {
+            _state.update { it.copy(emailLogin = "") }
+            _state.update { it.copy(emailRegister = "") }
+            _state.update { it.copy(nameRegister = "") }
+            _state.update { it.copy(passwordLogin = "") }
+            _state.update { it.copy(passwordRegister = "") }
         }
     }
 

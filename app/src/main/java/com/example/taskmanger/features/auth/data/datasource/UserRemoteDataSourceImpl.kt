@@ -359,4 +359,29 @@ class UserRemoteDataSourceImpl @Inject constructor(
             )
         }
     }
+
+    override suspend fun getManagers(): Resources<List<UserModel>> {
+        return try {
+            val snapshot = usersCollection
+                .whereEqualTo("role", UserRole.MANAGER.name)
+                .get()
+                .await()
+
+            val managers = snapshot.documents.mapNotNull { document ->
+                document.data?.let { data ->
+                    UserModel.fromMap(
+                        map = data + ("uid" to document.id)
+                    )
+                }
+            }
+
+            Resources.Success(managers)
+
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Resources.Error(exception)
+        }
+    }
+
 }
