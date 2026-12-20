@@ -16,6 +16,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
     private val usersCollection = firestore.collection("users")
     private val departmentsCollection = firestore.collection("departments")
 
+
     override suspend fun createUser(
         user: UserModel
     ): Resources<UserModel> {
@@ -34,9 +35,25 @@ class UserRemoteDataSourceImpl @Inject constructor(
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
-            usersCollection.document(employee.uid)
-                .set(userData)
-                .await()
+            val publicProfileData = mapOf(
+                "uid" to employee.uid,
+                "name" to employee.name
+            )
+
+            val batch = firestore.batch()
+
+            batch.set(
+                usersCollection.document(employee.uid),
+                userData
+            )
+
+            batch.set(
+                firestore.collection("publicProfiles")
+                    .document(employee.uid),
+                publicProfileData
+            )
+
+            batch.commit().await()
 
             Resources.Success(employee)
 
@@ -46,6 +63,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
             Resources.Error(e)
         }
     }
+
 
     override suspend fun getUser(
         uid: String
@@ -71,6 +89,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
     }
 
     // Google login: preserve existing profiles and create only missing ones.
+
     override suspend fun getOrCreateGoogleUser(
         user: UserModel
     ): Resources<UserModel> {
@@ -81,15 +100,21 @@ class UserRemoteDataSourceImpl @Inject constructor(
 
             val userRef = usersCollection.document(user.uid)
 
+            val publicProfileRef = firestore
+                .collection("publicProfiles")
+                .document(user.uid)
+
             val savedUser = firestore.runTransaction { transaction ->
 
-                val snapshot = transaction.get(userRef)
+                val userSnapshot = transaction.get(userRef)
+                val publicProfileSnapshot =
+                    transaction.get(publicProfileRef)
 
-                if (snapshot.exists()) {
-                    // Never overwrite an existing role or department.
+                val savedUser = if (userSnapshot.exists()) {
+                    // Preserve existing role and department.
                     UserModel.fromMap(
-                        (snapshot.data ?: emptyMap()) +
-                                ("uid" to snapshot.id)
+                        (userSnapshot.data ?: emptyMap()) +
+                                ("uid" to userSnapshot.id)
                     )
                 } else {
                     val newUser = user.copy(
@@ -110,6 +135,19 @@ class UserRemoteDataSourceImpl @Inject constructor(
 
                     newUser
                 }
+
+                // Ensure every Google user has a public profile.
+                if (!publicProfileSnapshot.exists()) {
+                    transaction.set(
+                        publicProfileRef,
+                        mapOf(
+                            "uid" to savedUser.uid,
+                            "name" to savedUser.name
+                        )
+                    )
+                }
+
+                savedUser
             }.await()
 
             Resources.Success(savedUser)
