@@ -4,6 +4,7 @@ import com.example.taskmanger.features.auth.data.models.GoogleAuthUserModel
 import com.example.taskmanger.features.utilities.Resources
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -12,8 +13,35 @@ import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 class AuthRemoteDataSourceImpl @Inject constructor(
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val firestore: FirebaseFirestore
 ) : AuthRemoteDataSource {
+
+    private suspend fun ensurePublicProfile(
+        uid: String,
+        fallbackName: String
+    ) {
+        val userDocument = firestore
+            .collection("users")
+            .document(uid)
+            .get()
+            .await()
+
+        val name = userDocument.getString("name")
+            ?.takeIf { it.isNotBlank() }
+            ?: fallbackName
+
+        firestore
+            .collection("publicProfiles")
+            .document(uid)
+            .set(
+                mapOf(
+                    "uid" to uid,
+                    "name" to name
+                )
+            )
+            .await()
+    }
 
     override suspend fun register(
         email: String,
@@ -24,8 +52,15 @@ class AuthRemoteDataSourceImpl @Inject constructor(
                 .createUserWithEmailAndPassword(email, password)
                 .await()
 
-            val uid = result.user?.uid
-                ?: throw Exception("User ID is null")
+            val user = result.user
+                ?: throw Exception("User is null")
+
+            val uid = user.uid
+
+            ensurePublicProfile(
+                uid = uid,
+                fallbackName = email.substringBefore("@")
+            )
 
             Resources.Success(uid)
 
@@ -45,10 +80,16 @@ class AuthRemoteDataSourceImpl @Inject constructor(
                 .signInWithEmailAndPassword(email, password)
                 .await()
 
-            val uid = result.user?.uid
-                ?: throw Exception("User ID is null")
+            val user = result.user
+                ?: throw Exception("User is null")
 
-            Resources.Success(uid)
+            ensurePublicProfile(
+                uid = user.uid,
+                fallbackName = user.displayName
+                    ?: user.email?.substringBefore("@").orEmpty()
+            )
+
+            Resources.Success(user.uid)
 
         } catch (e: CancellationException) {
             throw e
@@ -77,6 +118,12 @@ class AuthRemoteDataSourceImpl @Inject constructor(
                 uid = user.uid,
                 name = user.displayName.orEmpty(),
                 email = user.email.orEmpty()
+            )
+
+            ensurePublicProfile(
+                uid = user.uid,
+                fallbackName = user.displayName
+                    ?: user.email?.substringBefore("@").orEmpty()
             )
 
             Resources.Success(googleUser)

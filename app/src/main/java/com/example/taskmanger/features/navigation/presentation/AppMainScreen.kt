@@ -1,5 +1,19 @@
 package com.example.taskmanger.features.navigation.presentation
 
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.runtime.collectAsState
+import com.example.taskmanger.features.chat.presentation.events.ChatEvent
+import com.example.taskmanger.features.chat.presentation.viewmodel.ChatViewModel
+import com.example.taskmanger.features.chat.presentation.screens.ChatRoomScreen
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -34,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -60,6 +75,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
+import com.example.taskmanger.features.chat.presentation.screens.ChatUsersScreen
+import com.example.taskmanger.features.chat.presentation.screens.ChatsScreen
+import com.example.taskmanger.features.chat.presentation.screens.CreateGroupScreen
 import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
 import com.example.taskmanger.features.departments.presentation.screens.ManagerDashboardScreen
 import com.example.taskmanger.features.director.presentation.screens.DirectorDashboardScreen
@@ -80,7 +98,8 @@ private enum class NavDirection { Forward, Backward }
 private val TabOrder = listOf(
     "director_dashboard", "dashboard", "home",
     "departments", "managers", "organization_tasks",
-    "tasks", "team", "notifications", "profile"
+    "tasks", "team", "notifications", "profile",
+    "chats", "chat_users", "chat_room", "create_group"
 )
 
 private val KnownRoutes = TabOrder.toSet()
@@ -88,7 +107,7 @@ private val KnownRoutes = TabOrder.toSet()
 private const val EnterMs = 340
 private const val ExitMs = 220
 
-@OptIn(ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppMainScreen(
     state: AuthState,
@@ -102,6 +121,9 @@ fun AppMainScreen(
     var stackOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var direction by remember { mutableStateOf(NavDirection.Forward) }
+    var showChatSheet by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     val user = (state.user as? Resources.Success)?.data
 
@@ -113,6 +135,8 @@ fun AppMainScreen(
         )
         return
     }
+    val chatViewModel: ChatViewModel = hiltViewModel()
+    val chatState by chatViewModel.state.collectAsState()
 
     val isManager = user.role == UserRole.MANAGER
     val isDirector = user.role == UserRole.DIRECTOR
@@ -190,6 +214,18 @@ fun AppMainScreen(
                         endY = 900f
                     )
                 ),
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = { showChatSheet = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Chat,
+                        contentDescription = "Open chats"
+                    )
+                }
+            },
             bottomBar = {
                 AppBottomBar(
                     isManager = isManager,
@@ -257,6 +293,125 @@ fun AppMainScreen(
                     )
 
                     "profile" -> ProfileScreen()
+                    "chats" -> ChatsScreen(
+                        currentUserId = user.uid,
+                        onChatClick = { chat ->
+                            chatViewModel.doAction(ChatEvent.SelectChat(chat))
+                            push("chat_room")
+                        },
+                        onBack = ::pop,
+                        viewModel = chatViewModel
+                    )
+
+                    "chat_users" -> ChatUsersScreen(
+                        currentUserId = user.uid,
+                        onBack = ::pop,
+                        onChatCreated = {
+                            push("chat_room")
+                        },
+                        viewModel = chatViewModel
+                    )
+
+                    "chat_room" -> {
+                        val selectedChat = chatState.selectedChat
+
+                        if (selectedChat != null) {
+                            ChatRoomScreen(
+                                chat = selectedChat,
+                                currentUserId = user.uid,
+                                currentUserRole = user.role.name,
+                                onBack = ::pop,
+                                viewModel = chatViewModel
+                            )
+                        } else {
+                            ComingSoonScreen(
+                                title = "No Conversation",
+                                message = "Select a conversation to start messaging.",
+                                onBack = ::pop
+                            )
+                        }
+                    }
+
+                    "create_group" -> CreateGroupScreen(
+                        currentUserId = user.uid,
+                        currentUserRole = user.role.name,
+                        onBack = ::pop,
+                        onGroupCreated = {
+                            push("chat_room")
+                        },
+                        viewModel = chatViewModel
+                    )
+                }
+            }
+        }
+        if (showChatSheet) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    showChatSheet = false
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp)
+                ) {
+                    Text(
+                        text = "Messages",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(
+                            horizontal = 20.dp,
+                            vertical = 12.dp
+                        )
+                    )
+
+                    ListItem(
+                        headlineContent = {
+                            Text("My Conversations")
+                        },
+                        supportingContent = {
+                            Text("Continue your existing conversations")
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.Chat, contentDescription = null)
+                        },
+                        modifier = Modifier.clickable {
+                            showChatSheet = false
+                            push("chats")
+                        }
+                    )
+
+                    ListItem(
+                        headlineContent = {
+                            Text("New Private Chat")
+                        },
+                        supportingContent = {
+                            Text("Find and message another user")
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.PersonSearch, contentDescription = null)
+                        },
+                        modifier = Modifier.clickable {
+                            showChatSheet = false
+                            push("chat_users")
+                        }
+                    )
+
+                    ListItem(
+                        headlineContent = {
+                            Text("Create Group")
+                        },
+                        supportingContent = {
+                            Text("Start a group conversation")
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.GroupAdd, contentDescription = null)
+                        },
+                        modifier = Modifier.clickable {
+                            showChatSheet = false
+                            push("create_group")
+                        }
+                    )
                 }
             }
         }
