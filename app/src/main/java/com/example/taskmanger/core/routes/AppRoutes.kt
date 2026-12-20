@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed class AppRoutes {
     @Serializable
+    data object MangerDepartment : AppRoutes()
+
+    @Serializable
     data object Splash : AppRoutes()
 
     @Serializable

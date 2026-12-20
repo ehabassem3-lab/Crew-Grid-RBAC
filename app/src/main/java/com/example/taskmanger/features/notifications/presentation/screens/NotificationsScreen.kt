@@ -1,26 +1,53 @@
 package com.example.taskmanger.features.notifications.presentation.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Task
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +55,17 @@ import com.example.taskmanger.features.notifications.domain.entities.Notificatio
 import com.example.taskmanger.features.notifications.domain.entities.NotificationType
 import com.example.taskmanger.features.notifications.presentation.events.NotificationEvent
 import com.example.taskmanger.features.notifications.presentation.viewmodel.NotificationViewModel
+import com.example.taskmanger.features.ui.theme.AppCard
+import com.example.taskmanger.features.ui.theme.AppShapes
+import com.example.taskmanger.features.ui.theme.Dimens
+import com.example.taskmanger.features.ui.theme.EmptyState
+import com.example.taskmanger.features.ui.theme.HeaderIconButton
+import com.example.taskmanger.features.ui.theme.IconBadge
+import com.example.taskmanger.features.ui.theme.Motion
+import com.example.taskmanger.features.ui.theme.Reveal
+import com.example.taskmanger.features.ui.theme.ScreenHeader
+import com.example.taskmanger.features.ui.theme.SkeletonBlock
+import com.example.taskmanger.features.ui.theme.Tone
 import com.example.taskmanger.features.utilities.Resources
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,55 +81,44 @@ fun NotificationsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .statusBarsPadding()
+            .padding(horizontal = Dimens.ScreenPadding)
+            .padding(top = Dimens.ScreenPadding)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Notifications",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-
-                Text(
-                    text = "${state.unreadCount} unread",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Header stays pinned. The action only appears when there is something to mark.
+        ScreenHeader(
+            title = "Notifications",
+            subtitle = if (state.unreadCount > 0) "${state.unreadCount} unread" else "All caught up",
+            action = {
+                AnimatedVisibility(
+                    visible = state.unreadCount > 0,
+                    enter = scaleIn(Motion.spec(Motion.Medium)) + fadeIn(Motion.spec(Motion.Medium)),
+                    exit = scaleOut(Motion.spec(Motion.Fast)) + fadeOut(Motion.spec(Motion.Fast))
+                ) {
+                    HeaderIconButton(
+                        icon = Icons.Default.DoneAll,
+                        contentDescription = "Mark all as read",
+                        onClick = { viewModel.doAction(NotificationEvent.MarkAllAsRead) }
+                    )
+                }
             }
+        )
 
-            TextButton(
-                onClick = {
-                    viewModel.doAction(NotificationEvent.MarkAllAsRead)
-                },
-                enabled = state.unreadCount > 0
-            ) {
-                Text("Mark all as read")
-            }
-        }
+        Spacer(Modifier.height(Dimens.Section))
 
         when (val result = state.notifications) {
             Resources.Idle,
             Resources.Loading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator()
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
+                    repeat(4) { NotificationSkeletonCard() }
                 }
             }
 
             is Resources.Error -> {
                 NotificationEmptyState(
                     title = "Unable to load notifications",
-                    message = result.message
-                        ?: "Something went wrong. Please try again."
+                    message = result.message ?: "Something went wrong. Please try again.",
+                    icon = Icons.Default.Error
                 )
             }
 
@@ -108,26 +135,29 @@ fun NotificationsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f),
+                        contentPadding = PaddingValues(bottom = Dimens.ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = notifications,
-                            key = { it.notificationId }
-                        ) { notification ->
-                            NotificationCard(
-                                notification = notification,
-                                onClick = {
-                                    if (!notification.isRead) {
-                                        viewModel.doAction(
-                                            NotificationEvent.MarkAsRead(notification.notificationId)
-                                        )
-                                    }
+                            key = { _, notification -> notification.notificationId }
+                        ) { index, notification ->
+                            Reveal(index = if (index < 6) index + 1 else 0) {
+                                NotificationCard(
+                                    notification = notification,
+                                    onClick = {
+                                        if (!notification.isRead) {
+                                            viewModel.doAction(
+                                                NotificationEvent.MarkAsRead(notification.notificationId)
+                                            )
+                                        }
 
-                                    notification.taskId?.let { taskId ->
-                                        onTaskClick(taskId)
+                                        notification.taskId?.let { taskId ->
+                                            onTaskClick(taskId)
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -139,31 +169,15 @@ fun NotificationsScreen(
 @Composable
 fun NotificationEmptyState(
     title: String,
-    message: String
+    message: String,
+    icon: ImageVector = Icons.Default.NotificationsNone
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = "🔔",
-            style = MaterialTheme.typography.displayMedium
-        )
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    EmptyState(
+        icon = icon,
+        title = title,
+        message = message,
+        modifier = Modifier.padding(vertical = 32.dp)
+    )
 }
 
 fun formatNotificationDate(timestamp: Long): String {
@@ -179,12 +193,12 @@ fun formatNotificationDate(timestamp: Long): String {
 
         difference < 3_600_000L -> {
             val minutes = difference / 60_000L
-            "$minutes minutes ago"
+            if (minutes == 1L) "1 minute ago" else "$minutes minutes ago"
         }
 
         difference < 86_400_000L -> {
             val hours = difference / 3_600_000L
-            "$hours hours ago"
+            if (hours == 1L) "1 hour ago" else "$hours hours ago"
         }
 
         difference < 172_800_000L -> "Yesterday"
@@ -203,20 +217,41 @@ fun NotificationCard(
     notification: NotificationEntity,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (notification.isRead) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+    val scheme = MaterialTheme.colorScheme
+
+    // Unread cards are tinted; the tint fades and the dot shrinks away once they're read.
+    val containerColor by animateColorAsState(
+        targetValue = if (notification.isRead) scheme.surface
+        else scheme.primaryContainer.copy(alpha = 0.45f),
+        animationSpec = Motion.spec(Motion.Medium),
+        label = "notification_bg"
+    )
+
+    val (icon, tone) = when (notification.type) {
+        NotificationType.TASK_ASSIGNED -> Icons.Default.Task to Tone.Secondary
+        NotificationType.COMPLETION_REQUESTED -> Icons.Default.Schedule to Tone.Tertiary
+        NotificationType.TASK_APPROVED -> Icons.Default.CheckCircle to Tone.Primary
+        NotificationType.TASK_REJECTED -> Icons.Default.Cancel to Tone.Error
     }
 
+    // Press feedback, same springy shrink as the rest of the app.
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "notification_press"
+    )
+
     Card(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = backgroundColor
-        )
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = AppShapes.Large,
+        interactionSource = source,
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Row(
             modifier = Modifier
@@ -225,47 +260,68 @@ fun NotificationCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Text(
-                text = when (notification.type) {
-                    NotificationType.TASK_ASSIGNED -> "📋"
-                    NotificationType.COMPLETION_REQUESTED -> "⏳"
-                    NotificationType.TASK_APPROVED -> "✅"
-                    NotificationType.TASK_REJECTED -> "❌"
-                },
-                style = MaterialTheme.typography.headlineSmall
-            )
+            IconBadge(icon = icon, tone = tone)
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = notification.title,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (notification.isRead) FontWeight.Medium else FontWeight.Bold
                 )
 
                 Text(
                     text = notification.message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
 
                 Text(
                     text = formatNotificationDate(notification.createdAt),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
             }
 
-            if (!notification.isRead) {
-                androidx.compose.foundation.layout.Box(
+            AnimatedVisibility(
+                visible = !notification.isRead,
+                enter = scaleIn(Motion.spec(Motion.Medium)),
+                exit = scaleOut(Motion.spec(Motion.Fast)) + fadeOut(Motion.spec(Motion.Fast))
+            ) {
+                Box(
                     modifier = Modifier
-                        .background(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(50)
-                        )
-                        .padding(5.dp)
+                        .padding(top = 6.dp)
+                        .size(10.dp)
+                        .background(scheme.primary, CircleShape)
                 )
+            }
+        }
+    }
+}
+
+/** Shimmering stand-in for a notification while the list loads. */
+@Composable
+private fun NotificationSkeletonCard() {
+    AppCard {
+        Row(verticalAlignment = Alignment.Top) {
+            SkeletonBlock(Modifier.size(44.dp), shape = AppShapes.Small)
+
+            Spacer(Modifier.width(12.dp))
+
+            Column {
+                SkeletonBlock(Modifier
+                    .width(170.dp)
+                    .height(16.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBlock(Modifier
+                    .fillMaxWidth()
+                    .height(12.dp))
+                Spacer(Modifier.height(6.dp))
+                SkeletonBlock(Modifier
+                    .width(90.dp)
+                    .height(10.dp))
             }
         }
     }

@@ -1,26 +1,18 @@
-package com.example.taskmanger.features.ui.components
+package com.example.taskmanger.core.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,39 +29,45 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.taskmanger.features.ui.theme.AnimatedErrorBanner
+import com.example.taskmanger.features.ui.theme.AppButton
+import com.example.taskmanger.features.ui.theme.AppCard
+import com.example.taskmanger.features.ui.theme.AppShapes
+import com.example.taskmanger.features.ui.theme.Dimens
+import com.example.taskmanger.features.ui.theme.Reveal
 
 /**
  * Gradient header with softly drifting circles. Everything is drawn from the
@@ -126,7 +124,10 @@ fun HeaderBackground(
     )
 }
 
-/** Shared layout for Login / Register: gradient header + floating card that fades in. */
+/**
+ * Shared frame for Login and Register: CrewGrid logo and wordmark on top,
+ * the screen title below, and the form inside a card.
+ */
 @Composable
 fun AuthScaffold(
     title: String,
@@ -134,89 +135,118 @@ fun AuthScaffold(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            // Theme background first, so the tinted gradient never shows the window behind it.
             .background(scheme.background)
-    ) {
-        HeaderBackground(Modifier.height(300.dp)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(top = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onPrimary.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Groups,
-                        contentDescription = null,
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "Crew Grid",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = scheme.onPrimary
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(scheme.primary.copy(alpha = 0.14f), scheme.background),
+                    endY = 1100f
                 )
-            }
-        }
-
+            )
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .imePadding()
+                .padding(horizontal = Dimens.ScreenPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(190.dp))
+            Spacer(Modifier.height(40.dp))
 
-            AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 6 }
-            ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                ) {
-                    Column(Modifier.padding(24.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = scheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(24.dp))
-                        content()
-                    }
+            Reveal(index = 0, pop = true) { CrewGridLogo() }
+
+            Spacer(Modifier.height(12.dp))
+
+            Reveal(index = 1) { CrewGridWordmark() }
+
+            Spacer(Modifier.height(28.dp))
+
+            Reveal(index = 2) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onBackground
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
+
+            Reveal(index = 3) {
+                AppCard {
+                    Column { content() }
+                }
+            }
+
+            Spacer(Modifier.height(Dimens.Section))
         }
     }
 }
 
+/** A gear that turns slowly, so the logo is always gently alive. */
+@Composable
+private fun CrewGridLogo() {
+    val scheme = MaterialTheme.colorScheme
+    val spin = rememberInfiniteTransition(label = "gear")
+    val angle by spin.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "gear_angle"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary))),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Settings,
+            contentDescription = "CrewGrid",
+            tint = scheme.onPrimary,
+            modifier = Modifier
+                .size(42.dp)
+                .rotate(angle)
+        )
+    }
+}
+
+@Composable
+private fun CrewGridWordmark() {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = scheme.onBackground)) { append("Crew") }
+            withStyle(SpanStyle(color = scheme.primary)) { append("Grid") }
+        },
+        fontSize = 30.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.5.sp
+    )
+}
+
+/** Text field with a leading icon, tinted focus state and an eye toggle for passwords. */
 @Composable
 fun AppTextField(
     value: String,
@@ -226,6 +256,7 @@ fun AppTextField(
     modifier: Modifier = Modifier,
     isPassword: Boolean = false,
     enabled: Boolean = true,
+    isError: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null
@@ -238,20 +269,21 @@ fun AppTextField(
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
+        isError = isError,
         singleLine = true,
         label = { Text(label) },
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.Medium,
         leadingIcon = { Icon(leadingIcon, contentDescription = null) },
         trailingIcon = if (isPassword) {
             {
-                TextButton(
-                    onClick = { passwordVisible = !passwordVisible },
-                    contentPadding = PaddingValues(horizontal = 10.dp)
-                ) {
-                    Text(
-                        text = if (passwordVisible) "Hide" else "Show",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Crossfade(targetState = passwordVisible, label = "password_eye") { visible ->
+                        Icon(
+                            imageVector = if (visible) Icons.Default.VisibilityOff
+                            else Icons.Default.Visibility,
+                            contentDescription = if (visible) "Hide password" else "Show password"
+                        )
+                    }
                 }
             }
         } else null,
@@ -275,6 +307,7 @@ fun AppTextField(
     )
 }
 
+/** Kept for existing call sites. It is now the shared AppButton, so it looks and feels the same. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -283,62 +316,17 @@ fun PrimaryButton(
     enabled: Boolean = true,
     isLoading: Boolean = false
 ) {
-    Button(
-        onClick = { if (!isLoading) onClick() },
+    AppButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-    ) {
-        Crossfade(targetState = isLoading, label = "button-content") { loading ->
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.5.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-            } else {
-                Text(text, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
+        loading = isLoading
+    )
 }
 
-/** Animated error message; collapses smoothly when [message] becomes null. */
+/** Kept for existing call sites. It is now the shared animated error banner. */
 @Composable
 fun ErrorBanner(message: String?, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    // Keep the last text so it doesn't blank out while the exit animation runs.
-    var lastMessage by remember { mutableStateOf("") }
-    if (message != null) lastMessage = message
-
-    AnimatedVisibility(
-        visible = message != null,
-        modifier = modifier,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically()
-    ) {
-        Box(Modifier.padding(top = 14.dp)) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = scheme.errorContainer,
-                contentColor = scheme.onErrorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(lastMessage, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
+    Box(modifier) { AnimatedErrorBanner(message) }
 }

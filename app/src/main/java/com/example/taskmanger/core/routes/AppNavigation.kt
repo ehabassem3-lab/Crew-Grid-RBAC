@@ -26,6 +26,8 @@ import com.example.taskmanger.features.auth.presentation.screens.RegisterScreen
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEffect
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
+import com.example.taskmanger.features.departments.presentation.screens.DepartmentScreen
+import com.example.taskmanger.features.departments.presentation.screens.DepartmentsScreen
 import com.example.taskmanger.features.navigation.presentation.AppMainScreen
 import com.example.taskmanger.features.utilities.Resources
 import kotlinx.coroutines.CancellationException
@@ -149,6 +151,15 @@ fun AppNavigation(
         startDestination = AppRoutes.Splash,
         modifier = modifier
     ) {
+        composable<AppRoutes.MangerDepartment>
+        {
+            DepartmentScreen(
+                (state.user as? Resources.Success)?.data,
+
+                ) {
+                navController.popBackStack()
+            }
+        }
 
         composable<AppRoutes.Splash> {
             SplashScreen(
@@ -183,7 +194,7 @@ fun AppNavigation(
                 state = state,
                 onLogout = {
                     authViewModel.doAction(AuthEvent.Logout)
-                }
+                },
             )
         }
     }

@@ -21,10 +21,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
-import com.example.taskmanger.features.ui.components.AppTextField
-import com.example.taskmanger.features.ui.components.AuthScaffold
-import com.example.taskmanger.features.ui.components.ErrorBanner
-import com.example.taskmanger.features.ui.components.PrimaryButton
+import com.example.taskmanger.core.ui.AppTextField
+import com.example.taskmanger.core.ui.AuthScaffold
+import com.example.taskmanger.core.ui.ErrorBanner
+import com.example.taskmanger.core.ui.PrimaryButton
 import com.example.taskmanger.features.utilities.Resources
 
 @Composable
