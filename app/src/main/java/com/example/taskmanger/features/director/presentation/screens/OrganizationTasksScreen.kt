@@ -145,7 +145,9 @@ fun OrganizationTasksScreen(
                         Text(
                             text = "Organization Tasks",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+
                         )
                     }
                     Spacer(Modifier.height(4.dp))
@@ -773,28 +775,38 @@ private fun TaskSkeletonCard() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SkeletonBlock(Modifier
-                .width(160.dp)
-                .height(18.dp))
-            SkeletonBlock(Modifier
-                .width(96.dp)
-                .height(22.dp), shape = CircleShape)
+            SkeletonBlock(
+                Modifier
+                    .width(160.dp)
+                    .height(18.dp)
+            )
+            SkeletonBlock(
+                Modifier
+                    .width(96.dp)
+                    .height(22.dp), shape = CircleShape
+            )
         }
         Spacer(Modifier.height(14.dp))
-        SkeletonBlock(Modifier
-            .fillMaxWidth()
-            .height(14.dp))
+        SkeletonBlock(
+            Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+        )
         Spacer(Modifier.height(8.dp))
-        SkeletonBlock(Modifier
-            .fillMaxWidth(0.6f)
-            .height(14.dp))
+        SkeletonBlock(
+            Modifier
+                .fillMaxWidth(0.6f)
+                .height(14.dp)
+        )
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             SkeletonBlock(Modifier.size(36.dp), shape = CircleShape)
             Spacer(Modifier.width(12.dp))
-            SkeletonBlock(Modifier
-                .width(140.dp)
-                .height(16.dp))
+            SkeletonBlock(
+                Modifier
+                    .width(140.dp)
+                    .height(16.dp)
+            )
         }
     }
 }

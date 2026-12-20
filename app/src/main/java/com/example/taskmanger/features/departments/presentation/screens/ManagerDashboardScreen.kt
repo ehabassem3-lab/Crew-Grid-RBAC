@@ -1,6 +1,13 @@
 package com.example.taskmanger.features.departments.presentation.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,46 +15,57 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.taskmanger.features.auth.domain.entities.UserEntity
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.departments.domain.entities.DepartmentEntity
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardEvent
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardViewModel
+import com.example.taskmanger.features.ui.theme.AppClickableCard
+import com.example.taskmanger.features.ui.theme.AppShapes
+import com.example.taskmanger.features.ui.theme.Dimens
+import com.example.taskmanger.features.ui.theme.ErrorState
+import com.example.taskmanger.features.ui.theme.HeaderIconButton
+import com.example.taskmanger.features.ui.theme.IconBadge
+import com.example.taskmanger.features.ui.theme.Reveal
+import com.example.taskmanger.features.ui.theme.ScreenHeader
+import com.example.taskmanger.features.ui.theme.SkeletonBlock
+import com.example.taskmanger.features.ui.theme.Tone
+import com.example.taskmanger.features.ui.theme.pressable
 import com.example.taskmanger.features.utilities.Resources
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManagerDashboardScreen(
     viewModel: ManagerDashboardViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
-
+    // When null, the department card is informational and not tappable.
+    onDepartmentsClick: (() -> Unit)? = null,
     onEmployeesClick: () -> Unit = {},
     onTasksClick: () -> Unit = {},
 ) {
@@ -63,205 +81,209 @@ fun ManagerDashboardScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text("Manager Dashboard")
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
+    val isLoading = state.department is Resources.Loading
+
+    // The refresh button spins while the department is loading.
+    val spin = rememberInfiniteTransition(label = "refresh_spin")
+    val spinAngle by spin.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "refresh_angle"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(Dimens.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Section)
+    ) {
+
+        ScreenHeader(
+            title = "Dashboard",
+            subtitle = "Welcome back, ${user?.name?.substringBefore(' ') ?: "Manager"}",
+            action = {
+                HeaderIconButton(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = "Refresh",
+                    onClick = {
+                        user?.departmentId?.let { departmentId ->
                             viewModel.doAction(
-                                ManagerDashboardEvent.LoadDepartmentById(
-                                    user?.departmentId ?: ""
-                                )
+                                ManagerDashboardEvent.LoadDepartmentById(departmentId)
                             )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh"
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
+                    },
+                    modifier = Modifier.rotate(if (isLoading) spinAngle else 0f)
+                )
+            }
+        )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-
-            Text(
-                text = "Welcome, Manager!",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
+        Reveal(index = 2) {
             when (val result = state.department) {
 
                 Resources.Idle,
                 Resources.Loading -> {
-                    LoadingDepartment()
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        shape = AppShapes.Large
+                    )
                 }
 
                 is Resources.Error -> {
-                    ErrorDepartment(
+                    ErrorState(
                         message = result.message ?: "Failed to load department",
-                        onRetry = {
-                            viewModel.doAction(ManagerDashboardEvent.Refresh)
-                        }
+                        onRetry = { viewModel.doAction(ManagerDashboardEvent.Refresh) }
                     )
                 }
 
                 is Resources.Success -> {
-                    result.data?.let { department ->
+                    val department = result.data
+                    if (department != null) {
                         ManagerDepartmentCard(
-                            department = department
+                            department = department,
+                            onClick = onDepartmentsClick
                         )
-                    } ?: ErrorDepartment(
-                        message = "Department information is unavailable",
-                        onRetry = {
-                            viewModel.doAction(ManagerDashboardEvent.Refresh)
-                        }
-                    )
+                    } else {
+                        ErrorState(
+                            message = "Department information is unavailable",
+                            onRetry = { viewModel.doAction(ManagerDashboardEvent.Refresh) }
+                        )
+                    }
                 }
             }
-
-            DashboardActionCard(
-                title = "Employees",
-                description = "View and manage employees in your department",
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Groups,
-                        contentDescription = null
-                    )
-                },
-                onClick = onEmployeesClick
-            )
-
-            DashboardActionCard(
-                title = "Task Management",
-                description = "Create tasks and assign them to employees",
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.TaskAlt,
-                        contentDescription = null
-                    )
-                },
-                onClick = onTasksClick
-            )
         }
+
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
+            Reveal(index = 3) {
+                DashboardActionCard(
+                    title = "Employees",
+                    description = "View and manage employees in your department",
+                    icon = Icons.Default.Groups,
+                    tone = Tone.Secondary,
+                    onClick = onEmployeesClick
+                )
+            }
+
+            Reveal(index = 4) {
+                DashboardActionCard(
+                    title = "Task Management",
+                    description = "Create tasks and assign them to employees",
+                    icon = Icons.Default.TaskAlt,
+                    tone = Tone.Tertiary,
+                    onClick = onTasksClick
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
     }
 }
 
 // =====================================================
-// Department Card
+// Department hero card (shows the department NAME, never its id)
 // =====================================================
 
 @Composable
 private fun ManagerDepartmentCard(
-    department: DepartmentEntity
+    department: DepartmentEntity,
+    onClick: (() -> Unit)?
 ) {
+    val scheme = MaterialTheme.colorScheme
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(4.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(AppShapes.Large)
+            .let { base -> if (onClick != null) base.pressable(onClick = onClick) else base }
+            .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)))
+            .padding(24.dp)
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(scheme.onPrimary.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Business,
+                        contentDescription = null,
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Icon(
-                    imageVector = Icons.Default.Business,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                Spacer(Modifier.width(12.dp))
 
                 Text(
-                    text = "My Department",
-                    modifier = Modifier.padding(start = 10.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    text = "My department",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onPrimary.copy(alpha = 0.85f),
+                    modifier = Modifier.weight(1f)
                 )
+
+                if (onClick != null) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = scheme.onPrimary.copy(alpha = 0.85f)
+                    )
+                }
             }
 
             Text(
                 text = department.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onPrimary
             )
 
             if (department.description.isNotBlank()) {
                 Text(
                     text = department.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onPrimary.copy(alpha = 0.85f)
                 )
             }
-
-            Text(
-                text = "Department ID: ${department.id}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
 // =====================================================
-// Dashboard Action Card
+// Dashboard action card
 // =====================================================
 
 @Composable
 private fun DashboardActionCard(
     title: String,
     description: String,
-    icon: @Composable () -> Unit,
+    icon: ImageVector,
+    tone: Tone,
     onClick: () -> Unit
 ) {
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(2.dp),
-        onClick = onClick
-    ) {
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            icon()
+    AppClickableCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon = icon, tone = tone, size = 48.dp)
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(horizontal = Dimens.Gap)
             ) {
-
                 Text(
                     text = title,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
 
                 Text(
                     text = description,
@@ -269,63 +291,12 @@ private fun DashboardActionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-    }
-}
 
-// =====================================================
-// Loading
-// =====================================================
-
-@Composable
-private fun LoadingDepartment() {
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-
-        CircularProgressIndicator()
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text("Loading your department...")
-    }
-}
-
-// =====================================================
-// Error
-// =====================================================
-
-@Composable
-private fun ErrorDepartment(
-    message: String,
-    onRetry: () -> Unit
-) {
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.onErrorContainer
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Button(onClick = onRetry) {
-                Text("Retry")
-            }
         }
     }
 }

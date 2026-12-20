@@ -30,15 +30,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
-import com.example.taskmanger.core.routes.AppRoutes
-import com.example.taskmanger.features.auth.domain.entities.UserEntity
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthEvent
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardEvent
 import com.example.taskmanger.features.departments.presentation.viewmodel.ManagerDashboardViewModel
-import com.example.taskmanger.features.ui.components.HeaderBackground
+import com.example.taskmanger.core.ui.HeaderBackground
 import com.example.taskmanger.features.ui.theme.AppButton
 import com.example.taskmanger.features.ui.theme.AppCard
 import com.example.taskmanger.features.ui.theme.Dimens

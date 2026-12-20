@@ -81,6 +81,7 @@ import com.example.taskmanger.features.ui.theme.Dimens
 import com.example.taskmanger.features.ui.theme.EmptyState
 import com.example.taskmanger.features.ui.theme.Motion
 import com.example.taskmanger.features.ui.theme.Reveal
+import com.example.taskmanger.features.ui.theme.ScreenHeader
 import com.example.taskmanger.features.ui.theme.SectionTitle
 import com.example.taskmanger.features.ui.theme.SkeletonBlock
 import com.example.taskmanger.features.ui.theme.StatusBanner
@@ -209,11 +210,16 @@ fun TasksScreen(
             val taskCount = ((tasksResource as? Resources.Success)?.data)?.size
             Column {
                 Reveal(index = 0) {
-                    Text(
-                        text = if (user.role == UserRole.MANAGER) "Department Tasks" else "My Tasks",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
+                    ScreenHeader(
+                        title = if (user.role == UserRole.MANAGER) "Department Tasks" else "My Tasks",
+                        subtitle = if (user.role == UserRole.MANAGER) "Manage Your Department Tasks" else "",
+                        action = {}
                     )
+//                    Text(
+//                        text = if (user.role == UserRole.MANAGER) "Department Tasks" else "My Tasks",
+//                        style = MaterialTheme.typography.headlineMedium,
+//                        fontWeight = FontWeight.Bold
+//                    )
                 }
                 if (taskCount != null) {
                     Spacer(Modifier.height(4.dp))

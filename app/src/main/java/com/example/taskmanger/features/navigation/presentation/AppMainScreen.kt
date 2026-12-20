@@ -179,15 +179,17 @@ fun AppMainScreen(
     ) {
         Scaffold(
             containerColor = Color.Transparent,
-            modifier = Modifier.background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
-                        MaterialTheme.colorScheme.background
-                    ),
-                    endY = 900f
-                )
-            ),
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
+                            MaterialTheme.colorScheme.background
+                        ),
+                        endY = 900f
+                    )
+                ),
             bottomBar = {
                 AppBottomBar(
                     isManager = isManager,
@@ -235,7 +237,11 @@ fun AppMainScreen(
                     )
 
                     "home" -> EmployeeHomeScreen(name = user.name)
-                    "dashboard" -> ManagerDashboardScreen()
+                    "dashboard" -> ManagerDashboardScreen(
+                        onEmployeesClick = { selectTab("team") },
+                        onTasksClick = { selectTab("tasks") }
+                    )
+
                     "tasks" -> TasksScreen(
                         user = user,
                         targetTaskId = pendingTaskId,
