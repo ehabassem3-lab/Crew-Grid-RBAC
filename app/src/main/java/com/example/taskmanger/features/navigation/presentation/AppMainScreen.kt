@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.taskmanger.features.auth.domain.entities.UserRole
 import com.example.taskmanger.features.auth.presentation.viewmodel.AuthState
+import com.example.taskmanger.features.chat.presentation.screens.ChatFab
+import com.example.taskmanger.features.chat.presentation.screens.ChatSheet
 import com.example.taskmanger.features.chat.presentation.screens.ChatUsersScreen
 import com.example.taskmanger.features.chat.presentation.screens.ChatsScreen
 import com.example.taskmanger.features.chat.presentation.screens.CreateGroupScreen
@@ -101,6 +103,7 @@ private val TabOrder = listOf(
     "tasks", "team", "notifications", "profile",
     "chats", "chat_users", "chat_room", "create_group"
 )
+private val FabHiddenRoutes = setOf("chat_room", "chat_users", "create_group")
 
 private val KnownRoutes = TabOrder.toSet()
 
@@ -215,16 +218,11 @@ fun AppMainScreen(
                     )
                 ),
             floatingActionButton = {
-                FloatingActionButton(
-                    onClick = { showChatSheet = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Chat,
-                        contentDescription = "Open chats"
-                    )
-                }
+                ChatFab(
+                    visible = selectedRoute !in FabHiddenRoutes,
+                    expanded = selectedRoute == startRoute,
+                    onClick = { showChatSheet = true }
+                )
             },
             bottomBar = {
                 AppBottomBar(
@@ -345,75 +343,13 @@ fun AppMainScreen(
             }
         }
         if (showChatSheet) {
-            ModalBottomSheet(
-                onDismissRequest = {
+            ChatSheet(
+                onDismiss = { showChatSheet = false },
+                onSelect = { route ->
                     showChatSheet = false
+                    push(route)
                 }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 24.dp)
-                ) {
-                    Text(
-                        text = "Messages",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            horizontal = 20.dp,
-                            vertical = 12.dp
-                        )
-                    )
-
-                    ListItem(
-                        headlineContent = {
-                            Text("My Conversations")
-                        },
-                        supportingContent = {
-                            Text("Continue your existing conversations")
-                        },
-                        leadingContent = {
-                            Icon(Icons.Default.Chat, contentDescription = null)
-                        },
-                        modifier = Modifier.clickable {
-                            showChatSheet = false
-                            push("chats")
-                        }
-                    )
-
-                    ListItem(
-                        headlineContent = {
-                            Text("New Private Chat")
-                        },
-                        supportingContent = {
-                            Text("Find and message another user")
-                        },
-                        leadingContent = {
-                            Icon(Icons.Default.PersonSearch, contentDescription = null)
-                        },
-                        modifier = Modifier.clickable {
-                            showChatSheet = false
-                            push("chat_users")
-                        }
-                    )
-
-                    ListItem(
-                        headlineContent = {
-                            Text("Create Group")
-                        },
-                        supportingContent = {
-                            Text("Start a group conversation")
-                        },
-                        leadingContent = {
-                            Icon(Icons.Default.GroupAdd, contentDescription = null)
-                        },
-                        modifier = Modifier.clickable {
-                            showChatSheet = false
-                            push("create_group")
-                        }
-                    )
-                }
-            }
+            )
         }
     }
 }
