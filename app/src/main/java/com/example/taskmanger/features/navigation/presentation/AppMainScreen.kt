@@ -89,6 +89,7 @@ import com.example.taskmanger.features.navigation.presentation.screens.EmployeeH
 import com.example.taskmanger.features.navigation.presentation.screens.ProfileScreen
 import com.example.taskmanger.features.notifications.presentation.screens.NotificationsScreen
 import com.example.taskmanger.features.tasks.presentation.screens.TasksScreen
+import com.example.taskmanger.features.tasks.presentation.viewmodel.TaskViewModel
 import com.example.taskmanger.features.team.presentation.screens.EmployeeManagementScreen
 import com.example.taskmanger.features.team.presentation.screens.ManagersScreen
 import com.example.taskmanger.features.utilities.Resources
@@ -116,6 +117,7 @@ fun AppMainScreen(
     state: AuthState,
     onLogout: () -> Unit,
     onRetry: (() -> Unit)? = null,
+    taskViewModel: TaskViewModel = hiltViewModel()
 ) {
     // Navigation state is declared BEFORE the loading/error early return below. If it lived after
     // it, any moment where the profile reads as Loading (which can happen when the activity is
@@ -138,6 +140,7 @@ fun AppMainScreen(
         )
         return
     }
+    val taskState by taskViewModel.state.collectAsState()
     val chatViewModel: ChatViewModel = hiltViewModel()
     val chatState by chatViewModel.state.collectAsState()
 
@@ -270,7 +273,14 @@ fun AppMainScreen(
                         onBack = ::pop
                     )
 
-                    "home" -> EmployeeHomeScreen(name = user.name)
+                    "home" -> EmployeeHomeScreen(
+                        name = user.name,
+                        taskState = taskState,
+                        onMyTasksClick = {
+                            selectTab("tasks")
+                        }
+                    )
+
                     "dashboard" -> ManagerDashboardScreen(
                         onEmployeesClick = { selectTab("team") },
                         onTasksClick = { selectTab("tasks") }
