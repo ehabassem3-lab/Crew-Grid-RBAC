@@ -14,13 +14,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,22 +31,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Task
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -73,22 +72,24 @@ import com.example.taskmanger.features.tasks.domain.entities.TaskScope
 import com.example.taskmanger.features.tasks.domain.entities.TaskStatus
 import com.example.taskmanger.features.tasks.presentation.events.TaskEvent
 import com.example.taskmanger.features.tasks.presentation.viewmodel.TaskViewModel
+import com.example.taskmanger.features.ui.theme.AnimatedErrorBanner
 import com.example.taskmanger.features.ui.theme.AppButton
 import com.example.taskmanger.features.ui.theme.AppCard
 import com.example.taskmanger.features.ui.theme.AppShapes
 import com.example.taskmanger.features.ui.theme.Avatar
 import com.example.taskmanger.features.ui.theme.Dimens
 import com.example.taskmanger.features.ui.theme.EmptyState
+import com.example.taskmanger.features.ui.theme.FeedbackBox
 import com.example.taskmanger.features.ui.theme.Motion
 import com.example.taskmanger.features.ui.theme.Reveal
 import com.example.taskmanger.features.ui.theme.ScreenHeader
 import com.example.taskmanger.features.ui.theme.SectionTitle
 import com.example.taskmanger.features.ui.theme.SkeletonBlock
 import com.example.taskmanger.features.ui.theme.StatusBanner
+import com.example.taskmanger.features.ui.theme.StatusChip
 import com.example.taskmanger.features.ui.theme.Tone
-import com.example.taskmanger.features.ui.theme.container
-import com.example.taskmanger.features.ui.theme.onContainer
 import com.example.taskmanger.features.ui.theme.pressable
+import com.example.taskmanger.features.ui.theme.shakeOnError
 import com.example.taskmanger.features.utilities.Resources
 import kotlinx.coroutines.delay
 
@@ -111,11 +112,15 @@ fun TasksScreen(
     var selectedEmployeeId by rememberSaveable { mutableStateOf("") }
     var employeeMenuExpanded by remember { mutableStateOf(false) }
     // Managers start on their team's tasks, not the ones the Director gave them.
-    var selectedScope by rememberSaveable {
-        mutableStateOf(if (user.role == UserRole.MANAGER) TaskScope.TEAM else TaskScope.TEAM)
-    }
+    var selectedScope by rememberSaveable { mutableStateOf(TaskScope.TEAM) }
     var selectedFilter by rememberSaveable {
         mutableStateOf(if (user.role == UserRole.EMPLOYEE) TaskFilter.PENDING else TaskFilter.ALL)
+    }
+
+    // Keeps the success text on screen while its banner animates out.
+    var lastSuccess by remember { mutableStateOf("") }
+    LaunchedEffect(state.successMessage) {
+        state.successMessage?.let { lastSuccess = it }
     }
 
     val employees = (state.departmentEmployees as? Resources.Success)
@@ -169,7 +174,7 @@ fun TasksScreen(
         }
 
         // Number of LazyColumn items before the first task. Keep in sync with the items below:
-        // heading, [create form, divider (manager only)], list heading, [scope row (manager only)],
+        // header, [create form, divider (manager only)], list heading, [scope row (manager only)],
         // filter row.
         val firstTaskIndex = when (user.role) {
             UserRole.MANAGER -> 6
@@ -201,40 +206,45 @@ fun TasksScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Dimens.ScreenPadding),
+        contentPadding = PaddingValues(Dimens.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
     ) {
 
-        // Item 1: main heading with a task count
+        // Header, with the task count and any operation messages
         item {
-            val taskCount = ((tasksResource as? Resources.Success)?.data)?.size
+            val taskCount = (tasksResource as? Resources.Success)?.data?.size
+            val isManager = user.role == UserRole.MANAGER
+
             Column {
-                Reveal(index = 0) {
-                    ScreenHeader(
-                        title = if (user.role == UserRole.MANAGER) "Department Tasks" else "My Tasks",
-                        subtitle = if (user.role == UserRole.MANAGER) "Manage Your Department Tasks" else "",
-                        action = {}
-                    )
-//                    Text(
-//                        text = if (user.role == UserRole.MANAGER) "Department Tasks" else "My Tasks",
-//                        style = MaterialTheme.typography.headlineMedium,
-//                        fontWeight = FontWeight.Bold
-//                    )
-                }
-                if (taskCount != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Reveal(index = 1) {
-                        Text(
-                            text = if (taskCount == 1) "1 task" else "$taskCount tasks",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                ScreenHeader(
+                    title = if (isManager) "Department tasks" else "My tasks",
+                    subtitle = when (taskCount) {
+                        null -> if (isManager) "Manage your department" else "Your assigned work"
+                        1 -> "1 task"
+                        else -> "$taskCount tasks"
                     }
+                )
+
+                AnimatedErrorBanner(state.errorMessage)
+
+                AnimatedVisibility(
+                    visible = state.successMessage != null,
+                    enter = fadeIn(Motion.spec(Motion.Fast)) +
+                            expandVertically(Motion.spec(Motion.Medium)),
+                    exit = fadeOut(Motion.spec(Motion.Fast)) +
+                            shrinkVertically(Motion.spec(Motion.Fast))
+                ) {
+                    StatusBanner(
+                        message = state.successMessage ?: lastSuccess,
+                        tone = Tone.Primary,
+                        icon = Icons.Default.CheckCircle,
+                        modifier = Modifier.padding(top = 14.dp)
+                    )
                 }
             }
         }
 
-        // Items 2 and 3 (manager only): create-task form and divider
+        // Manager only: create-task form and divider
         if (user.role == UserRole.MANAGER) {
 
             item {
@@ -266,8 +276,9 @@ fun TasksScreen(
                         canCreate = title.isNotBlank() &&
                                 selectedEmployeeId.isNotBlank() &&
                                 state.createTaskResult !is Resources.Loading,
-                        errorMessage = state.errorMessage,
-                        successMessage = state.successMessage
+                        createError = if (state.createTaskResult is Resources.Error) {
+                            state.errorMessage
+                        } else null
                     )
                 }
             }
@@ -280,42 +291,21 @@ fun TasksScreen(
         // Task list heading
         item {
             SectionTitle(
-                text = if (user.role == UserRole.MANAGER) "Department Task List" else "Assigned To Me"
+                text = if (user.role == UserRole.MANAGER) "Department task list" else "Assigned to me"
             )
         }
 
-        // Scope row (manager only): the team's tasks versus the ones the Director assigned to me
+        // Manager only: the team's tasks versus the ones the Director assigned to me
         if (user.role == UserRole.MANAGER) {
             item {
                 val everything = (tasksResource as? Resources.Success)?.data
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TaskScope.values().forEach { scope ->
-                        val selected = selectedScope == scope
-                        val count = everything?.count { scope.matches(it, user.uid) }
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedScope = scope },
-                            shape = AppShapes.Small,
-                            leadingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Done,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else null,
-                            label = {
-                                Text(if (count != null) "${scope.label} · $count" else scope.label)
-                            }
-                        )
-                    }
-                }
+                FilterRow(
+                    options = TaskScope.values().toList(),
+                    selected = selectedScope,
+                    label = { it.label },
+                    count = { scope -> everything?.count { scope.matches(it, user.uid) } },
+                    onSelect = { selectedScope = it }
+                )
             }
         }
 
@@ -324,34 +314,13 @@ fun TasksScreen(
             val counted = (tasksResource as? Resources.Success)?.data?.filter {
                 user.role != UserRole.MANAGER || selectedScope.matches(it, user.uid)
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TaskFilter.values().forEach { filter ->
-                    val selected = selectedFilter == filter
-                    val count = counted?.count { filter.matches(it) }
-                    FilterChip(
-                        selected = selected,
-                        onClick = { selectedFilter = filter },
-                        shape = AppShapes.Small,
-                        leadingIcon = if (selected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Done,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else null,
-                        label = {
-                            Text(if (count != null) "${filter.label} · $count" else filter.label)
-                        }
-                    )
-                }
-            }
+            FilterRow(
+                options = TaskFilter.values().toList(),
+                selected = selectedFilter,
+                label = { it.label },
+                count = { filter -> counted?.count { filter.matches(it) } },
+                onSelect = { selectedFilter = it }
+            )
         }
 
         // Tasks loading and filtering
@@ -392,7 +361,11 @@ fun TasksScreen(
                                 TaskFilter.COMPLETED -> "No completed tasks"
                                 TaskFilter.ALL -> "No tasks yet"
                             },
-                            message = "New tasks will appear here as soon as they're assigned."
+                            message = if (selectedFilter == TaskFilter.ALL) {
+                                "New tasks will appear here as soon as they're assigned."
+                            } else {
+                                "Try another filter to see more tasks."
+                            }
                         )
                     }
                 } else {
@@ -445,32 +418,94 @@ fun TasksScreen(
                 }
             }
         }
-
-        // General operation messages
-        if (state.errorMessage != null) {
-            item {
-                StatusBanner(
-                    message = state.errorMessage.orEmpty(),
-                    tone = Tone.Error,
-                    icon = Icons.Default.Error
-                )
-            }
-        }
-
-        if (state.successMessage != null) {
-            item {
-                StatusBanner(
-                    message = state.successMessage.orEmpty(),
-                    tone = Tone.Primary,
-                    icon = Icons.Default.CheckCircle
-                )
-            }
-        }
     }
 }
 
 private fun String.toReadable(): String =
     lowercase().replace("_", " ").replaceFirstChar { it.uppercase() }
+
+/* ------------------------------------------------------------------ */
+/*  Filters                                                            */
+/* ------------------------------------------------------------------ */
+
+/** Horizontally scrolling row of selectable pills, each with an optional live count. */
+@Composable
+private fun <T> FilterRow(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    count: (T) -> Int?,
+    onSelect: (T) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            FilterPill(
+                label = label(option),
+                count = count(option),
+                selected = option == selected,
+                onClick = { onSelect(option) }
+            )
+        }
+    }
+}
+
+/** Same tint-and-border selection animation as SelectableCard, sized for a chip. */
+@Composable
+private fun FilterPill(
+    label: String,
+    count: Int?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer.copy(alpha = 0.55f)
+        else scheme.surfaceVariant.copy(alpha = 0.35f),
+        animationSpec = Motion.spec(Motion.Fast),
+        label = "pill_bg"
+    )
+    val outline by animateColorAsState(
+        targetValue = if (selected) scheme.primary else Color.Transparent,
+        animationSpec = Motion.spec(Motion.Fast),
+        label = "pill_border"
+    )
+    val content = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+
+    Row(
+        modifier = Modifier
+            .clip(AppShapes.Small)
+            .pressable(onClick = onClick)
+            .background(container)
+            .border(1.5.dp, outline, AppShapes.Small)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = content
+        )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = content
+            )
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Create task                                                        */
+/* ------------------------------------------------------------------ */
 
 @Composable
 private fun CreateTaskSection(
@@ -487,29 +522,35 @@ private fun CreateTaskSection(
     onCreateTask: () -> Unit,
     isCreating: Boolean,
     canCreate: Boolean,
-    errorMessage: String?,
-    successMessage: String?
+    createError: String?
 ) {
-    AppCard {
+    val fieldColors = TextFieldDefaults.colors(
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent
+    )
+
+    AppCard(modifier = Modifier.shakeOnError(createError)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             SectionTitle("Create new task")
 
-            OutlinedTextField(
+            TextField(
                 value = title,
                 onValueChange = onTitleChange,
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.Medium,
-                label = { Text("Task title") },
+                colors = fieldColors,
+                placeholder = { Text("Task title") },
                 singleLine = true
             )
 
-            OutlinedTextField(
+            TextField(
                 value = description,
                 onValueChange = onDescriptionChange,
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.Medium,
-                label = { Text("Task description") },
+                colors = fieldColors,
+                placeholder = { Text("Task description") },
                 minLines = 3
             )
 
@@ -534,30 +575,6 @@ private fun CreateTaskSection(
                 enabled = canCreate,
                 loading = isCreating
             )
-
-            AnimatedVisibility(
-                visible = errorMessage != null,
-                enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
-                exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Fast))
-            ) {
-                StatusBanner(
-                    message = errorMessage.orEmpty(),
-                    tone = Tone.Error,
-                    icon = Icons.Default.Error
-                )
-            }
-
-            AnimatedVisibility(
-                visible = successMessage != null,
-                enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
-                exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Fast))
-            ) {
-                StatusBanner(
-                    message = successMessage.orEmpty(),
-                    tone = Tone.Primary,
-                    icon = Icons.Default.CheckCircle
-                )
-            }
         }
     }
 }
@@ -581,7 +598,7 @@ private fun EmployeePicker(
         label = "picker_chevron"
     )
     val outline by animateColorAsState(
-        targetValue = if (expanded) scheme.primary else scheme.outline,
+        targetValue = if (expanded) scheme.primary else Color.Transparent,
         animationSpec = Motion.spec(Motion.Fast),
         label = "picker_border"
     )
@@ -593,8 +610,9 @@ private fun EmployeePicker(
                 .alpha(if (enabled) 1f else 0.6f)
                 .clip(AppShapes.Medium)
                 .pressable(enabled = enabled) { onExpandedChange(true) }
-                .border(1.dp, outline, AppShapes.Medium)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .background(scheme.surfaceContainerHighest)
+                .border(1.5.dp, outline, AppShapes.Medium)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selected != null) {
@@ -647,6 +665,10 @@ private fun EmployeePicker(
         }
     }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Task card                                                          */
+/* ------------------------------------------------------------------ */
 
 @Composable
 private fun TaskCard(
@@ -832,13 +854,16 @@ private fun TaskCard(
                                 fontWeight = FontWeight.SemiBold
                             )
 
-                            OutlinedTextField(
+                            TextField(
                                 value = managerComment,
                                 onValueChange = { managerComment = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = AppShapes.Medium,
-                                label = { Text("Manager comment") },
-                                placeholder = { Text("Required when rejecting") },
+                                colors = TextFieldDefaults.colors(
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                placeholder = { Text("Comment (required when rejecting)") },
                                 minLines = 2
                             )
 
@@ -850,7 +875,8 @@ private fun TaskCard(
                                     text = "Approve",
                                     onClick = { onReviewCompletion(true, managerComment) },
                                     modifier = Modifier.weight(1f),
-                                    enabled = !isReviewingCompletion
+                                    enabled = !isReviewingCompletion,
+                                    loading = isReviewingCompletion
                                 )
 
                                 AppButton(
@@ -860,13 +886,6 @@ private fun TaskCard(
                                     tone = Tone.Error,
                                     filled = false,
                                     enabled = !isReviewingCompletion && managerComment.isNotBlank()
-                                )
-                            }
-
-                            AnimatedVisibility(visible = isReviewingCompletion) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp
                                 )
                             }
                         }
@@ -961,45 +980,9 @@ private fun TaskCard(
     }
 }
 
-/** Small pill showing a task's status in its tone color. */
-@Composable
-private fun StatusChip(text: String, tone: Tone) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = tone.onContainer(),
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(tone.container())
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
-}
-
-/** Quoted feedback from a manager or director. */
-@Composable
-private fun FeedbackBox(label: String, text: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AppShapes.Medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
+/* ------------------------------------------------------------------ */
+/*  Loading                                                            */
+/* ------------------------------------------------------------------ */
 
 /** Shimmering stand-ins for task cards while the list loads. */
 @Composable
@@ -1020,7 +1003,8 @@ private fun TaskSkeletons() {
                     SkeletonBlock(
                         Modifier
                             .width(72.dp)
-                            .height(22.dp), shape = CircleShape
+                            .height(22.dp),
+                        shape = CircleShape
                     )
                 }
                 Spacer(Modifier.height(14.dp))
@@ -1039,7 +1023,8 @@ private fun TaskSkeletons() {
                 SkeletonBlock(
                     Modifier
                         .fillMaxWidth()
-                        .height(40.dp), shape = AppShapes.Medium
+                        .height(40.dp),
+                    shape = AppShapes.Medium
                 )
             }
         }

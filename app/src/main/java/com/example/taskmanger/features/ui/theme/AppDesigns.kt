@@ -434,9 +434,11 @@ fun Modifier.shimmer(): Modifier = composed {
 
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, shape: Shape = AppShapes.Small) {
-    Box(modifier
-        .clip(shape)
-        .shimmer())
+    Box(
+        modifier
+            .clip(shape)
+            .shimmer()
+    )
 }
 
 /** Circle with the first letter of a name, tinted by [tone]. */
@@ -483,8 +485,11 @@ fun EmptyState(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+
+                )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
