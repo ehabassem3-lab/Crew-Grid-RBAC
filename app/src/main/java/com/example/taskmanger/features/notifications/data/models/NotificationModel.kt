@@ -11,9 +11,11 @@ data class NotificationModel(
     val message: String = "",
     val type: String = NotificationType.TASK_ASSIGNED.name,
     val taskId: String? = null,
+    val chatId: String? = null,
     val isRead: Boolean = false,
     val createdAt: Long = 0L
 ) {
+
     fun toMap(): Map<String, Any?> {
         return mapOf(
             "notificationId" to notificationId,
@@ -22,6 +24,7 @@ data class NotificationModel(
             "message" to message,
             "type" to type,
             "taskId" to taskId,
+            "chatId" to chatId,
             "isRead" to isRead,
             "createdAt" to Timestamp(Date(createdAt))
         )
@@ -37,16 +40,19 @@ data class NotificationModel(
                 NotificationType.valueOf(type)
             }.getOrDefault(NotificationType.TASK_ASSIGNED),
             taskId = taskId,
+            chatId = chatId,
             isRead = isRead,
             createdAt = createdAt
         )
     }
 
     companion object {
+
         fun fromMap(
             map: Map<String, Any?>,
             documentId: String
         ): NotificationModel {
+
             val timestamp = map["createdAt"] as? Timestamp
 
             return NotificationModel(
@@ -58,6 +64,7 @@ data class NotificationModel(
                 type = map["type"] as? String
                     ?: NotificationType.TASK_ASSIGNED.name,
                 taskId = map["taskId"] as? String,
+                chatId = map["chatId"] as? String,
                 isRead = map["isRead"] as? Boolean ?: false,
                 createdAt = timestamp?.toDate()?.time ?: 0L
             )
