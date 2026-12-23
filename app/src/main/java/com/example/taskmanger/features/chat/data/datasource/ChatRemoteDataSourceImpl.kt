@@ -250,6 +250,11 @@ class ChatRemoteDataSourceImpl @Inject constructor(
     // SEND MESSAGE
     // =========================================
 
+
+    // =========================================
+    // SEND MESSAGE
+    // =========================================
+
     override suspend fun sendMessage(
         message: MessageModel
     ): Resources<MessageModel> {
@@ -267,7 +272,36 @@ class ChatRemoteDataSourceImpl @Inject constructor(
             }
 
             val chatRef = chatsCollection.document(message.chatId)
-            val messageRef = chatRef.collection("messages").document()
+
+            // Verify the chat exists and retrieve its participants.
+            val chatSnapshot = chatRef.get().await()
+
+            require(chatSnapshot.exists()) {
+                "Chat does not exist."
+            }
+
+            val participants = chatSnapshot
+                .get("participants") as? List<*>
+                ?: emptyList<Any>()
+
+            require(participants.contains(message.senderId)) {
+                "Sender is not a participant in this chat."
+            }
+
+            // Notify everyone except the sender.
+            val recipientIds = participants
+                .filterIsInstance<String>()
+                .filter { it.isNotBlank() && it != message.senderId }
+                .distinct()
+
+            // Firestore batch supports a maximum of 500 writes.
+            require(recipientIds.size <= 498) {
+                "This group has too many participants to send notifications."
+            }
+
+            val messageRef = chatRef
+                .collection("messages")
+                .document()
 
             val sentAt = if (message.sentAt == 0L) {
                 System.currentTimeMillis()
@@ -284,11 +318,13 @@ class ChatRemoteDataSourceImpl @Inject constructor(
 
             val batch = firestore.batch()
 
+            // 1. Save the message.
             batch.set(
                 messageRef,
                 newMessage.toMap()
             )
 
+            // 2. Update the chat's latest message.
             batch.update(
                 chatRef,
                 mapOf(
@@ -298,6 +334,31 @@ class ChatRemoteDataSourceImpl @Inject constructor(
                 )
             )
 
+            // 3. Create a notification for every other participant.
+            recipientIds.forEach { recipientId ->
+
+                val notificationRef = firestore
+                    .collection("notifications")
+                    .document()
+
+                val notificationData = mapOf(
+                    "notificationId" to notificationRef.id,
+                    "recipientId" to recipientId,
+                    "title" to "New Message",
+                    "message" to newMessage.text,
+                    "type" to "CHAT_MESSAGE",
+                    "chatId" to message.chatId,
+                    "isRead" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+
+                batch.set(
+                    notificationRef,
+                    notificationData
+                )
+            }
+
+            // 4. Commit everything together.
             batch.commit().await()
 
             Resources.Success(newMessage)
@@ -311,6 +372,7 @@ class ChatRemoteDataSourceImpl @Inject constructor(
             )
         }
     }
+
 
     // =========================================
     // MARK MESSAGES AS DELIVERED

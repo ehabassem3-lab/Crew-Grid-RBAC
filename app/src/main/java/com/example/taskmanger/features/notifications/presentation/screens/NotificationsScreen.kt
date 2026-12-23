@@ -1,5 +1,6 @@
 package com.example.taskmanger.features.notifications.presentation.screens
 
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -38,11 +39,14 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Task
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,12 +75,24 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+
+private enum class NotificationFilter {
+    ALL,
+    UNREAD,
+    READ
+}
+
+
 @Composable
 fun NotificationsScreen(
     onTaskClick: (String) -> Unit,
     viewModel: NotificationViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    var selectedFilter by remember {
+        mutableStateOf(NotificationFilter.ALL)
+    }
 
     Column(
         modifier = Modifier
@@ -85,20 +101,27 @@ fun NotificationsScreen(
             .padding(horizontal = Dimens.ScreenPadding)
             .padding(top = Dimens.ScreenPadding)
     ) {
-        // Header stays pinned. The action only appears when there is something to mark.
         ScreenHeader(
             title = "Notifications",
-            subtitle = if (state.unreadCount > 0) "${state.unreadCount} unread" else "All caught up",
+            subtitle = if (state.unreadCount > 0) {
+                "${state.unreadCount} unread"
+            } else {
+                "All caught up"
+            },
             action = {
                 AnimatedVisibility(
                     visible = state.unreadCount > 0,
-                    enter = scaleIn(Motion.spec(Motion.Medium)) + fadeIn(Motion.spec(Motion.Medium)),
-                    exit = scaleOut(Motion.spec(Motion.Fast)) + fadeOut(Motion.spec(Motion.Fast))
+                    enter = scaleIn(Motion.spec(Motion.Medium)) +
+                            fadeIn(Motion.spec(Motion.Medium)),
+                    exit = scaleOut(Motion.spec(Motion.Fast)) +
+                            fadeOut(Motion.spec(Motion.Fast))
                 ) {
                     HeaderIconButton(
                         icon = Icons.Default.DoneAll,
                         contentDescription = "Mark all as read",
-                        onClick = { viewModel.doAction(NotificationEvent.MarkAllAsRead) }
+                        onClick = {
+                            viewModel.doAction(NotificationEvent.MarkAllAsRead)
+                        }
                     )
                 }
             }
@@ -107,17 +130,23 @@ fun NotificationsScreen(
         Spacer(Modifier.height(Dimens.Section))
 
         when (val result = state.notifications) {
+
             Resources.Idle,
             Resources.Loading -> {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
-                    repeat(4) { NotificationSkeletonCard() }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
+                ) {
+                    repeat(4) {
+                        NotificationSkeletonCard()
+                    }
                 }
             }
 
             is Resources.Error -> {
                 NotificationEmptyState(
                     title = "Unable to load notifications",
-                    message = result.message ?: "Something went wrong. Please try again.",
+                    message = result.message
+                        ?: "Something went wrong. Please try again.",
                     icon = Icons.Default.Error
                 )
             }
@@ -131,32 +160,117 @@ fun NotificationsScreen(
                         message = "New notifications will appear here."
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentPadding = PaddingValues(bottom = Dimens.ScreenPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(
-                            items = notifications,
-                            key = { _, notification -> notification.notificationId }
-                        ) { index, notification ->
-                            Reveal(index = if (index < 6) index + 1 else 0) {
-                                NotificationCard(
-                                    notification = notification,
-                                    onClick = {
-                                        if (!notification.isRead) {
-                                            viewModel.doAction(
-                                                NotificationEvent.MarkAsRead(notification.notificationId)
-                                            )
-                                        }
 
-                                        notification.taskId?.let { taskId ->
-                                            onTaskClick(taskId)
-                                        }
-                                    }
+                    // Filter controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedFilter == NotificationFilter.ALL,
+                            onClick = {
+                                selectedFilter = NotificationFilter.ALL
+                            },
+                            label = {
+                                Text("All (${notifications.size})")
+                            }
+                        )
+
+                        FilterChip(
+                            selected = selectedFilter == NotificationFilter.UNREAD,
+                            onClick = {
+                                selectedFilter = NotificationFilter.UNREAD
+                            },
+                            label = {
+                                Text("Unread (${state.unreadCount})")
+                            }
+                        )
+
+                        FilterChip(
+                            selected = selectedFilter == NotificationFilter.READ,
+                            onClick = {
+                                selectedFilter = NotificationFilter.READ
+                            },
+                            label = {
+                                Text(
+                                    "Read (${notifications.count { it.isRead }})"
                                 )
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(Dimens.Gap))
+
+                    val filteredNotifications = when (selectedFilter) {
+                        NotificationFilter.ALL -> notifications
+
+                        NotificationFilter.UNREAD ->
+                            notifications.filter { !it.isRead }
+
+                        NotificationFilter.READ ->
+                            notifications.filter { it.isRead }
+                    }
+
+                    if (filteredNotifications.isEmpty()) {
+                        NotificationEmptyState(
+                            title = when (selectedFilter) {
+                                NotificationFilter.UNREAD ->
+                                    "No unread notifications"
+
+                                NotificationFilter.READ ->
+                                    "No read notifications"
+
+                                NotificationFilter.ALL ->
+                                    "No notifications"
+                            },
+                            message = when (selectedFilter) {
+                                NotificationFilter.UNREAD ->
+                                    "You're up to date. There are no unread notifications."
+
+                                NotificationFilter.READ ->
+                                    "Notifications you read will appear here."
+
+                                NotificationFilter.ALL ->
+                                    "New notifications will appear here."
+                            }
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .weight(1f),
+                            contentPadding = PaddingValues(
+                                bottom = Dimens.ScreenPadding
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            itemsIndexed(
+                                items = filteredNotifications,
+                                key = { _, notification ->
+                                    notification.notificationId
+                                }
+                            ) { index, notification ->
+
+                                Reveal(
+                                    index = if (index < 6) index + 1 else 0
+                                ) {
+                                    NotificationCard(
+                                        notification = notification,
+                                        onClick = {
+                                            if (!notification.isRead) {
+                                                viewModel.doAction(
+                                                    NotificationEvent.MarkAsRead(
+                                                        notification.notificationId
+                                                    )
+                                                )
+                                            }
+
+                                            notification.taskId?.let { taskId ->
+                                                onTaskClick(taskId)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -165,6 +279,7 @@ fun NotificationsScreen(
         }
     }
 }
+
 
 @Composable
 fun NotificationEmptyState(
@@ -228,10 +343,20 @@ fun NotificationCard(
     )
 
     val (icon, tone) = when (notification.type) {
-        NotificationType.TASK_ASSIGNED -> Icons.Default.Task to Tone.Secondary
-        NotificationType.COMPLETION_REQUESTED -> Icons.Default.Schedule to Tone.Tertiary
-        NotificationType.TASK_APPROVED -> Icons.Default.CheckCircle to Tone.Primary
-        NotificationType.TASK_REJECTED -> Icons.Default.Cancel to Tone.Error
+        NotificationType.TASK_ASSIGNED ->
+            Icons.Default.Task to Tone.Secondary
+
+        NotificationType.COMPLETION_REQUESTED ->
+            Icons.Default.Schedule to Tone.Tertiary
+
+        NotificationType.TASK_APPROVED ->
+            Icons.Default.CheckCircle to Tone.Primary
+
+        NotificationType.TASK_REJECTED ->
+            Icons.Default.Cancel to Tone.Error
+
+        NotificationType.CHAT_MESSAGE ->
+            Icons.Default.ChatBubble to Tone.Primary
     }
 
     // Press feedback, same springy shrink as the rest of the app.
@@ -311,17 +436,23 @@ private fun NotificationSkeletonCard() {
             Spacer(Modifier.width(12.dp))
 
             Column {
-                SkeletonBlock(Modifier
-                    .width(170.dp)
-                    .height(16.dp))
+                SkeletonBlock(
+                    Modifier
+                        .width(170.dp)
+                        .height(16.dp)
+                )
                 Spacer(Modifier.height(8.dp))
-                SkeletonBlock(Modifier
-                    .fillMaxWidth()
-                    .height(12.dp))
+                SkeletonBlock(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                )
                 Spacer(Modifier.height(6.dp))
-                SkeletonBlock(Modifier
-                    .width(90.dp)
-                    .height(10.dp))
+                SkeletonBlock(
+                    Modifier
+                        .width(90.dp)
+                        .height(10.dp)
+                )
             }
         }
     }
