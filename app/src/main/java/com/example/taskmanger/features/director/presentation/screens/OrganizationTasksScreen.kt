@@ -17,24 +17,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Task
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
@@ -75,7 +78,7 @@ import com.example.taskmanger.features.ui.theme.ErrorState
 import com.example.taskmanger.features.ui.theme.FeedbackBox
 import com.example.taskmanger.features.ui.theme.Motion
 import com.example.taskmanger.features.ui.theme.Reveal
-import com.example.taskmanger.features.ui.theme.SectionTitle
+import com.example.taskmanger.features.ui.theme.ScreenHeader
 import com.example.taskmanger.features.ui.theme.SelectableCard
 import com.example.taskmanger.features.ui.theme.SkeletonBlock
 import com.example.taskmanger.features.ui.theme.StatusBanner
@@ -87,6 +90,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.delay
 
 @Composable
 fun OrganizationTasksScreen(
@@ -96,20 +100,23 @@ fun OrganizationTasksScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    // Form state survives rotation and dark-mode changes. The manager is stored by id.
+    // The draft lives here, so closing the dialog doesn't lose it.
     var selectedManagerId by rememberSaveable { mutableStateOf<String?>(null) }
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var selectedDueDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showAssignDialog by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var approvalFilter by rememberSaveable { mutableStateOf<DirectorApprovalStatus?>(null) }
-
-    // Remembers which created task already cleared the form, so a recreated screen
-    // doesn't wipe a half-written next task.
     var handledCreated by rememberSaveable { mutableStateOf(state.createdTask?.hashCode()) }
 
+    // Kept so the banner keeps its text while animating out.
+    var successText by remember { mutableStateOf("") }
+
     val managerList = (state.managers as? Resources.Success)?.data.orEmpty()
-    val selectedManager = managerList.firstOrNull { it.uid == selectedManagerId }
+    val allTasks = (state.directorTasks as? Resources.Success)?.data
+    val pendingCount = allTasks.orEmpty()
+        .count { it.directorApprovalStatus == DirectorApprovalStatus.PENDING }
 
     LaunchedEffect(director.uid) {
         viewModel.doAction(OrganizationTaskEvent.LoadDirectorTasks(director.uid))
@@ -123,6 +130,15 @@ fun OrganizationTasksScreen(
             description = ""
             selectedManagerId = null
             selectedDueDate = null
+            showAssignDialog = false
+        }
+    }
+
+    LaunchedEffect(state.successMessage) {
+        state.successMessage?.let { message ->
+            successText = message
+            delay(3_000)
+            viewModel.doAction(OrganizationTaskEvent.ClearMessages)
         }
     }
 
@@ -130,89 +146,115 @@ fun OrganizationTasksScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(Dimens.ScreenPadding),
+        contentPadding = PaddingValues(
+            start = Dimens.ScreenPadding,
+            end = Dimens.ScreenPadding,
+            top = Dimens.ScreenPadding,
+            bottom = 96.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
     ) {
-
-        // Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Reveal(index = 0) {
-                        Text(
-                            text = "Organization Tasks",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-
+            Column {
+                ScreenHeader(
+                    title = "Organization Tasks",
+                    subtitle = "Assign tasks and review manager submissions.",
+                    action = {
+                        AppButton(
+                            text = "Assign",
+                            onClick = {
+                                viewModel.doAction(OrganizationTaskEvent.ClearMessages)
+                                showAssignDialog = true
+                            },
+                            icon = Icons.Default.Add,
+                            compact = true
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Reveal(index = 1) {
-                        Text(
-                            text = "Assign tasks and review manager submissions.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (allTasks != null) {
+                    Reveal(index = 2) {
+                        Row(
+                            modifier = Modifier.padding(top = Dimens.Gap),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatusChip(
+                                text = if (allTasks.size == 1) "1 task" else "${allTasks.size} tasks",
+                                tone = Tone.Primary
+                            )
+                            if (pendingCount > 0) {
+                                StatusChip(text = "$pendingCount to review", tone = Tone.Tertiary)
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = state.successMessage != null,
+                    enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
+                    exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Medium))
+                ) {
+                    Column {
+                        Spacer(Modifier.height(Dimens.Gap))
+                        StatusBanner(
+                            message = successText,
+                            tone = Tone.Primary,
+                            icon = Icons.Default.CheckCircle
                         )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                AppButton(text = "Back", onClick = onBack, compact = true, filled = false)
+
+                AnimatedVisibility(
+                    visible = state.errorMessage != null && !showAssignDialog,
+                    enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
+                    exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Medium))
+                ) {
+                    Column {
+                        Spacer(Modifier.height(Dimens.Gap))
+                        StatusBanner(
+                            message = state.errorMessage.orEmpty(),
+                            tone = Tone.Error,
+                            icon = Icons.Default.Error
+                        )
+                    }
+                }
             }
         }
 
-        // ---- Section: assigned tasks ----
-        item { SectionTitle("Assigned organization tasks") }
-
         item {
-            val all = (state.directorTasks as? Resources.Success)?.data.orEmpty()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf<Pair<String, DirectorApprovalStatus?>>(
+                listOf(
                     "All" to null,
                     "Waiting for review" to DirectorApprovalStatus.PENDING,
                     "Approved" to DirectorApprovalStatus.APPROVED,
                     "Rejected" to DirectorApprovalStatus.REJECTED
                 ).forEach { (label, status) ->
                     val selected = approvalFilter == status
-                    val count = if (status == null) all.size
-                    else all.count { it.directorApprovalStatus == status }
+                    val count = allTasks?.count {
+                        status == null || it.directorApprovalStatus == status
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { approvalFilter = status },
                         shape = AppShapes.Small,
                         leadingIcon = if (selected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Done,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            { Icon(Icons.Default.Done, null, Modifier.size(18.dp)) }
                         } else null,
-                        label = {
-                            Text(
-                                if (state.directorTasks is Resources.Success) "$label · $count"
-                                else label
-                            )
-                        }
+                        label = { Text(if (count != null) "$label · $count" else label) }
                     )
                 }
             }
         }
 
         when (val tasks = state.directorTasks) {
-
             Resources.Idle,
             Resources.Loading -> {
-                items(2) { TaskSkeletonCard() }
+                items(3) { TaskSkeletonCard() }
             }
 
             is Resources.Error -> {
@@ -232,230 +274,191 @@ fun OrganizationTasksScreen(
                     approvalFilter == null || it.directorApprovalStatus == approvalFilter
                 }
 
-                if (taskList.isEmpty()) {
+                if (visibleTasks.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Default.Task,
-                            title = "No organization tasks yet",
-                            message = "Tasks you assign to managers will appear here for review."
-                        )
-                    }
-                } else if (visibleTasks.isEmpty()) {
-                    item {
-                        EmptyState(
-                            icon = Icons.Default.Task,
-                            title = "Nothing here",
-                            message = "No tasks match this filter."
+                            title = if (taskList.isEmpty()) "No organization tasks yet" else "Nothing here",
+                            message = if (taskList.isEmpty()) "Tap Assign to give a manager a task."
+                            else "No tasks match this filter."
                         )
                     }
                 } else {
-                    items(
+                    itemsIndexed(
                         items = visibleTasks,
-                        key = { it.taskId }
-                    ) { task ->
-                        val managerName = managerList
-                            .firstOrNull { it.uid == task.assignedTo }
-                            ?.name ?: "Unknown manager"
-
-                        DirectorTaskCard(
-                            task = task,
-                            managerName = managerName,
-                            isReviewing = state.isReviewingTaskId == task.taskId,
-                            onApprove = {
-                                viewModel.doAction(
-                                    OrganizationTaskEvent.ReviewDirectorTaskCompletion(
-                                        taskId = task.taskId,
-                                        directorId = director.uid,
-                                        approved = true
+                        key = { _, task -> task.taskId }
+                    ) { index, task ->
+                        Reveal(index = if (index < 6) index + 2 else 0) {
+                            DirectorTaskCard(
+                                task = task,
+                                managerName = managerList
+                                    .firstOrNull { it.uid == task.assignedTo }
+                                    ?.name ?: "Unknown manager",
+                                isReviewing = state.isReviewingTaskId == task.taskId,
+                                onApprove = {
+                                    viewModel.doAction(
+                                        OrganizationTaskEvent.ReviewDirectorTaskCompletion(
+                                            taskId = task.taskId,
+                                            directorId = director.uid,
+                                            approved = true
+                                        )
                                     )
-                                )
-                            },
-                            onReject = { comment ->
-                                viewModel.doAction(
-                                    OrganizationTaskEvent.ReviewDirectorTaskCompletion(
-                                        taskId = task.taskId,
-                                        directorId = director.uid,
-                                        approved = false,
-                                        comment = comment
+                                },
+                                onReject = { comment ->
+                                    viewModel.doAction(
+                                        OrganizationTaskEvent.ReviewDirectorTaskCompletion(
+                                            taskId = task.taskId,
+                                            directorId = director.uid,
+                                            approved = false,
+                                            comment = comment
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
-
-        // ---- Section: assignment form ----
-        item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-
-        item { SectionTitle("Assign a new task") }
-
-        item { StepLabel(step = 1, text = "Select a manager") }
-
-        when (val managers = state.managers) {
-
-            Resources.Idle,
-            Resources.Loading -> {
-                items(2) {
-                    SkeletonBlock(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp),
-                        shape = AppShapes.Medium
-                    )
-                }
-            }
-
-            is Resources.Error -> {
-                item {
-                    ErrorState(
-                        message = managers.message ?: "Failed to load managers.",
-                        onRetry = { viewModel.doAction(OrganizationTaskEvent.LoadManagers) }
-                    )
-                }
-            }
-
-            is Resources.Success -> {
-                val list = managers.data.orEmpty()
-
-                if (list.isEmpty()) {
-                    item {
-                        EmptyState(
-                            icon = Icons.Default.Groups,
-                            title = "No managers available",
-                            message = "Assign a manager to a department first, then come back."
-                        )
-                    }
-                } else {
-                    items(
-                        items = list,
-                        key = { it.uid }
-                    ) { manager ->
-                        ManagerSelectionCard(
-                            manager = manager,
-                            isSelected = selectedManagerId == manager.uid,
-                            onSelect = {
-                                selectedManagerId = manager.uid
-                                viewModel.doAction(OrganizationTaskEvent.ClearMessages)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        item { StepLabel(step = 2, text = "Task details") }
-
-        item {
-            AppCard {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AppShapes.Medium,
-                        label = { Text("Task title") },
-                        placeholder = { Text("Enter task title") },
-                        singleLine = true
-                    )
-
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AppShapes.Medium,
-                        label = { Text("Task description") },
-                        placeholder = { Text("Describe the task") },
-                        minLines = 3
-                    )
-
-                    Text(
-                        text = "Due date (optional)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    DueDateField(
-                        date = selectedDueDate,
-                        onClick = { showDatePicker = true },
-                        onClear = { selectedDueDate = null }
-                    )
-                }
-            }
-        }
-
-        // Live summary of what's about to be assigned
-        item {
-            AnimatedVisibility(
-                visible = selectedManager != null,
-                enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
-                exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Fast))
-            ) {
-                StatusBanner(
-                    message = "Assigning to ${selectedManager?.name.orEmpty()} · Due " +
-                            (selectedDueDate?.let(::formatDueDate) ?: "not specified"),
-                    tone = Tone.Primary,
-                    icon = Icons.Default.Person
-                )
-            }
-        }
-
-        item {
-            AnimatedVisibility(
-                visible = state.errorMessage != null,
-                enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
-                exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Fast))
-            ) {
-                StatusBanner(
-                    message = state.errorMessage.orEmpty(),
-                    tone = Tone.Error,
-                    icon = Icons.Default.Error
-                )
-            }
-        }
-
-        item {
-            AnimatedVisibility(
-                visible = state.successMessage != null,
-                enter = fadeIn(Motion.spec(Motion.Fast)) + expandVertically(Motion.spec(Motion.Medium)),
-                exit = fadeOut(Motion.spec(Motion.Fast)) + shrinkVertically(Motion.spec(Motion.Fast))
-            ) {
-                StatusBanner(
-                    message = state.successMessage.orEmpty(),
-                    tone = Tone.Primary,
-                    icon = Icons.Default.CheckCircle
-                )
-            }
-        }
-
-        item {
-            AppButton(
-                text = "Assign task",
-                onClick = {
-                    val manager = selectedManager ?: return@AppButton
-
-                    viewModel.doAction(
-                        OrganizationTaskEvent.CreateTask(
-                            director = director,
-                            manager = manager,
-                            title = title,
-                            description = description,
-                            dueDate = selectedDueDate
-                        )
-                    )
-                },
-                enabled = selectedManager != null &&
-                        title.isNotBlank() &&
-                        !state.isCreating,
-                loading = state.isCreating
-            )
-        }
-
-        item { Spacer(Modifier.height(12.dp)) }
     }
 
-    // Date picker dialog
+    if (showAssignDialog) {
+        val selectedManager = managerList.firstOrNull { it.uid == selectedManagerId }
+        val isCreating = state.isCreating
+
+        AlertDialog(
+            onDismissRequest = { if (!isCreating) showAssignDialog = false },
+            shape = AppShapes.Large,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Assign task", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(max = 450.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StepLabel(step = 1, text = "Select a manager")
+
+                        when (val managers = state.managers) {
+                            Resources.Idle,
+                            Resources.Loading -> repeat(2) {
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                    shape = AppShapes.Medium
+                                )
+                            }
+
+                            is Resources.Error -> ErrorState(
+                                message = managers.message ?: "Failed to load managers.",
+                                onRetry = { viewModel.doAction(OrganizationTaskEvent.LoadManagers) }
+                            )
+
+                            is Resources.Success -> {
+                                if (managerList.isEmpty()) {
+                                    Text(
+                                        text = "No managers available. Assign one to a department first.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    managerList.forEach { manager ->
+                                        ManagerSelectionCard(
+                                            manager = manager,
+                                            isSelected = selectedManagerId == manager.uid,
+                                            onSelect = {
+                                                if (!isCreating) {
+                                                    selectedManagerId = manager.uid
+                                                    viewModel.doAction(OrganizationTaskEvent.ClearMessages)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        StepLabel(step = 2, text = "Task details")
+
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppShapes.Medium,
+                            label = { Text("Task title") },
+                            singleLine = true,
+                            enabled = !isCreating
+                        )
+                        OutlinedTextField(
+                            value = description,
+                            onValueChange = { description = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppShapes.Medium,
+                            label = { Text("Task description") },
+                            minLines = 3,
+                            enabled = !isCreating
+                        )
+                        DueDateField(
+                            date = selectedDueDate,
+                            onClick = { if (!isCreating) showDatePicker = true },
+                            onClear = { if (!isCreating) selectedDueDate = null }
+                        )
+
+                        if (selectedManager != null) {
+                            StatusBanner(
+                                message = "Assigning to ${selectedManager.name} · Due " +
+                                        (selectedDueDate?.let(::formatDueDate) ?: "not specified"),
+                                tone = Tone.Primary,
+                                icon = Icons.Default.Person
+                            )
+                        }
+                    }
+
+                    // Outside the scrolling area so it is always in view.
+                    state.errorMessage?.let { message ->
+                        StatusBanner(
+                            message = message,
+                            tone = Tone.Error,
+                            icon = Icons.Default.Error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                AppButton(
+                    text = "Assign task",
+                    onClick = {
+                        selectedManager?.let { manager ->
+                            viewModel.doAction(
+                                OrganizationTaskEvent.CreateTask(
+                                    director = director,
+                                    manager = manager,
+                                    title = title,
+                                    description = description,
+                                    dueDate = selectedDueDate
+                                )
+                            )
+                        }
+                    },
+                    enabled = selectedManager != null && title.isNotBlank() && !isCreating,
+                    loading = isCreating,
+                    compact = true
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showAssignDialog = false }, enabled = !isCreating) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Declared after the assign dialog so it opens on top of it.
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDueDate)
 
@@ -473,9 +476,7 @@ fun OrganizationTasksScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -485,11 +486,7 @@ fun OrganizationTasksScreen(
 
 /** Field-style button that opens the date picker, with a clear icon once a date is set. */
 @Composable
-private fun DueDateField(
-    date: Long?,
-    onClick: () -> Unit,
-    onClear: () -> Unit
-) {
+private fun DueDateField(date: Long?, onClick: () -> Unit, onClear: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
 
     Row(
@@ -498,7 +495,8 @@ private fun DueDateField(
             .clip(AppShapes.Medium)
             .pressable(onClick = onClick)
             .border(1.dp, if (date != null) scheme.primary else scheme.outline, AppShapes.Medium)
-            .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -508,21 +506,14 @@ private fun DueDateField(
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            text = date?.let(::formatDueDate) ?: "Select due date",
+            text = date?.let(::formatDueDate) ?: "Due date (optional)",
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
             color = if (date != null) scheme.onSurface else scheme.onSurfaceVariant
         )
         if (date != null) {
             IconButton(onClick = onClear) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Clear due date",
-                    tint = scheme.onSurfaceVariant
-                )
+                Icon(Icons.Default.Close, "Clear due date", tint = scheme.onSurfaceVariant)
             }
-        } else {
-            Spacer(Modifier.height(48.dp))
         }
     }
 }
@@ -551,9 +542,6 @@ private fun DirectorTaskCard(
     var showRejectField by rememberSaveable(task.taskId) { mutableStateOf(false) }
     var rejectionComment by rememberSaveable(task.taskId) { mutableStateOf("") }
 
-    val isPendingApproval =
-        task.directorApprovalStatus == DirectorApprovalStatus.PENDING
-
     val approvalTone = when (task.directorApprovalStatus) {
         DirectorApprovalStatus.PENDING -> Tone.Tertiary
         DirectorApprovalStatus.APPROVED -> Tone.Primary
@@ -569,7 +557,6 @@ private fun DirectorTaskCard(
 
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -641,7 +628,7 @@ private fun DirectorTaskCard(
                 }
             }
 
-            if (isPendingApproval) {
+            if (task.directorApprovalStatus == DirectorApprovalStatus.PENDING) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 StatusBanner(
@@ -689,7 +676,6 @@ private fun DirectorTaskCard(
                                 placeholder = { Text("Explain what needs to be corrected") },
                                 minLines = 2
                             )
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -724,16 +710,10 @@ private fun DirectorTaskCard(
 private fun String.toReadable(): String =
     lowercase().replace("_", " ").replaceFirstChar { it.uppercase() }
 
-private fun formatDueDate(timestamp: Long): String {
-    val formatter = SimpleDateFormat(
-        "dd MMM yyyy",
-        Locale.getDefault()
-    ).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-
-    return formatter.format(Date(timestamp))
-}
+private fun formatDueDate(timestamp: Long): String =
+    SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        .apply { timeZone = TimeZone.getTimeZone("UTC") }
+        .format(Date(timestamp))
 
 @Composable
 private fun ManagerSelectionCard(
@@ -742,14 +722,10 @@ private fun ManagerSelectionCard(
     onSelect: () -> Unit
 ) {
     SelectableCard(selected = isSelected, onClick = onSelect) {
-        Avatar(name = manager.name, tone = Tone.Primary, size = 40.dp)
+        Avatar(name = manager.name, tone = Tone.Primary, size = 36.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = manager.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Text(text = manager.name, fontWeight = FontWeight.Medium)
             Text(
                 text = manager.email,
                 style = MaterialTheme.typography.bodySmall,
@@ -783,7 +759,8 @@ private fun TaskSkeletonCard() {
             SkeletonBlock(
                 Modifier
                     .width(96.dp)
-                    .height(22.dp), shape = CircleShape
+                    .height(22.dp),
+                shape = CircleShape
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -798,15 +775,5 @@ private fun TaskSkeletonCard() {
                 .fillMaxWidth(0.6f)
                 .height(14.dp)
         )
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SkeletonBlock(Modifier.size(36.dp), shape = CircleShape)
-            Spacer(Modifier.width(12.dp))
-            SkeletonBlock(
-                Modifier
-                    .width(140.dp)
-                    .height(16.dp)
-            )
-        }
     }
 }
