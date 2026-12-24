@@ -140,6 +140,7 @@ fun AppMainScreen(
         )
         return
     }
+
     val taskState by taskViewModel.state.collectAsState()
     val chatViewModel: ChatViewModel = hiltViewModel()
     val chatState by chatViewModel.state.collectAsState()

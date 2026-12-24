@@ -20,4 +20,5 @@ sealed interface AuthEvent {
     data object Register : AuthEvent
     data object Logout : AuthEvent
     data object ClearMessages : AuthEvent
+    data object ClearCredentials : AuthEvent
 }

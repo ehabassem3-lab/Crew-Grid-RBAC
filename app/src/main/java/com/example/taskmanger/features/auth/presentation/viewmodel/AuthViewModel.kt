@@ -76,17 +76,20 @@ class AuthViewModel @Inject constructor(
             AuthEvent.Logout -> logout()
 
             AuthEvent.ClearMessages -> clearMessages()
-          
+            AuthEvent.ClearCredentials -> clearCredentials()
+
         }
     }
 
     private fun clearCredentials() {
-        viewModelScope.launch {
-            _state.update { it.copy(emailLogin = "") }
-            _state.update { it.copy(emailRegister = "") }
-            _state.update { it.copy(nameRegister = "") }
-            _state.update { it.copy(passwordLogin = "") }
-            _state.update { it.copy(passwordRegister = "") }
+        _state.update {
+            it.copy(
+                emailLogin = "",
+                emailRegister = "",
+                nameRegister = "",
+                passwordLogin = "",
+                passwordRegister = ""
+            )
         }
     }
 
@@ -220,9 +223,19 @@ class AuthViewModel @Inject constructor(
             }
 
             when (val result = logoutUseCase()) {
+
                 is Resources.Success -> {
                     _state.update {
-                        it.copy(user = Resources.Success(null))
+                        it.copy(
+                            user = Resources.Success(null),
+                            emailLogin = "",
+                            passwordLogin = "",
+                            emailRegister = "",
+                            passwordRegister = "",
+                            nameRegister = "",
+                            googleSignInError = null,
+                            isGoogleSignInLoading = false
+                        )
                     }
                 }
 
