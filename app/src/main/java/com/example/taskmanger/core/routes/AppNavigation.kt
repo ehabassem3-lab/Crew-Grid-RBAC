@@ -38,6 +38,7 @@ fun AppNavigation(
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
 
+
     val navController = rememberNavController()
     val state by authViewModel.state.collectAsStateWithLifecycle()
 
@@ -145,6 +146,7 @@ fun AppNavigation(
             is Resources.Idle -> Unit
         }
     }
+
 
     NavHost(
         navController = navController,

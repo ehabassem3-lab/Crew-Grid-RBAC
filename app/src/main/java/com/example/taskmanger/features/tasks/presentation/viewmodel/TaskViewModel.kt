@@ -114,41 +114,33 @@ class TaskViewModel @Inject constructor(
     private fun loadCurrentUser() {
         viewModelScope.launch {
             try {
-                val result = authRepository.observeAuthState().first {
-                    it !is Resources.Idle && it !is Resources.Loading
-                }
+                authRepository.observeAuthState().collect { result ->
 
-                when (result) {
-                    is Resources.Success -> {
-                        val user = result.data
+                    when (result) {
+                        is Resources.Success -> {
+                            val user = result.data
 
-                        if (user == null) {
+                            if (user == null) {
+                                clearUserSession()
+                            } else {
+                                initialize(user)
+                            }
+                        }
+
+                        is Resources.Error -> {
                             _state.update {
                                 it.copy(
                                     isInitialized = true,
-                                    errorMessage = "No authenticated user found."
+                                    errorMessage = result.message
+                                        ?: "Failed to load authenticated user."
                                 )
                             }
-                            return@launch
                         }
 
-                        initialize(user)
+                        Resources.Loading,
+                        Resources.Idle -> Unit
                     }
-
-                    is Resources.Error -> {
-                        _state.update {
-                            it.copy(
-                                isInitialized = true,
-                                errorMessage = result.message
-                                    ?: "Failed to load authenticated user."
-                            )
-                        }
-                    }
-
-                    Resources.Loading,
-                    Resources.Idle -> Unit
                 }
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -163,6 +155,21 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    private fun clearUserSession() {
+
+        // Stop Firestore listeners.
+        myTasksJob?.cancel()
+        myTasksJob = null
+
+        departmentTasksJob?.cancel()
+        departmentTasksJob = null
+
+        // Clear the previous authenticated user.
+        currentUser = null
+
+        // Reset all task-related state.
+        _state.value = TaskState()
+    }
     // =========================================
     // INITIALIZE
     // =========================================

@@ -67,6 +67,7 @@ fun ProfileScreen(
         }
     }
 
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -176,7 +177,9 @@ fun ProfileScreen(
             Reveal(index = 8) {
                 AppButton(
                     text = "Log out",
-                    onClick = { authViewModel.doAction(AuthEvent.Logout) },
+                    onClick = {
+                        authViewModel.doAction(AuthEvent.Logout)
+                    },
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
                     tone = Tone.Error,
                     filled = false,
