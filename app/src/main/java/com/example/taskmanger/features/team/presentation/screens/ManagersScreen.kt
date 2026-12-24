@@ -7,6 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,8 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,9 +70,11 @@ import com.example.taskmanger.features.ui.theme.ErrorState
 import com.example.taskmanger.features.ui.theme.IconBadge
 import com.example.taskmanger.features.ui.theme.Motion
 import com.example.taskmanger.features.ui.theme.Reveal
+import com.example.taskmanger.features.ui.theme.ScreenHeader
 import com.example.taskmanger.features.ui.theme.SelectableCard
 import com.example.taskmanger.features.ui.theme.SkeletonBlock
 import com.example.taskmanger.features.ui.theme.StatusBanner
+import com.example.taskmanger.features.ui.theme.StatusChip
 import com.example.taskmanger.features.ui.theme.Tone
 import com.example.taskmanger.features.ui.theme.pressable
 import com.example.taskmanger.features.utilities.Resources
@@ -91,27 +96,31 @@ fun ManagersScreen(
         }
     }
 
+    val managerCount = (state.managers as? Resources.Success)?.data?.size
+    val openDepartments = (state.departments as? Resources.Success)
+        ?.data
+        .orEmpty()
+        .count { it.managerId.isNullOrBlank() }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(Dimens.ScreenPadding),
+        contentPadding = PaddingValues(
+            start = Dimens.ScreenPadding,
+            end = Dimens.ScreenPadding,
+            top = Dimens.ScreenPadding,
+            // Keeps the chat button off the last card.
+            bottom = 96.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
     ) {
         item {
             Column {
-                Reveal(index = 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Managers",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-
+                ScreenHeader(
+                    title = "Managers",
+                    subtitle = "Managers and their department teams.",
+                    action = {
                         AppButton(
                             text = "Assign",
                             onClick = { viewModel.doAction(ManagersEvent.OpenAssignDialog) },
@@ -119,16 +128,27 @@ fun ManagersScreen(
                             compact = true
                         )
                     }
-                }
+                )
 
-                Spacer(Modifier.height(4.dp))
-
-                Reveal(index = 1) {
-                    Text(
-                        text = "Managers and their department teams.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                // A quick summary, shown once the lists have loaded.
+                if (managerCount != null) {
+                    Reveal(index = 2) {
+                        Row(
+                            modifier = Modifier.padding(top = Dimens.Gap),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatusChip(
+                                text = if (managerCount == 1) "1 manager" else "$managerCount managers",
+                                tone = Tone.Primary
+                            )
+                            if (openDepartments > 0) {
+                                StatusChip(
+                                    text = "$openDepartments unassigned",
+                                    tone = Tone.Secondary
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Feedback sits inside the header so it adds no extra gap when hidden.
@@ -449,6 +469,9 @@ private fun ManagerTeamCard(team: ManagerTeam) {
         label = "chevron"
     )
 
+    // Shown next to the department, so the size of a team is visible even when collapsed.
+    val employeeCount = (team.employees as? Resources.Success)?.data?.size
+
     AppCard(modifier = Modifier.animateContentSize(Motion.spec(Motion.Medium))) {
         Row(
             modifier = Modifier
@@ -464,12 +487,16 @@ private fun ManagerTeamCard(team: ManagerTeam) {
                 Text(
                     text = team.manager.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = team.manager.email,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -490,7 +517,7 @@ private fun ManagerTeamCard(team: ManagerTeam) {
 
             Spacer(Modifier.width(Dimens.Gap))
 
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = "Department",
                     style = MaterialTheme.typography.labelSmall,
@@ -499,7 +526,17 @@ private fun ManagerTeamCard(team: ManagerTeam) {
                 Text(
                     text = team.department?.name ?: "No department assigned",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (employeeCount != null) {
+                Spacer(Modifier.width(8.dp))
+                StatusChip(
+                    text = if (employeeCount == 1) "1 employee" else "$employeeCount employees",
+                    tone = Tone.Tertiary
                 )
             }
         }
@@ -538,38 +575,47 @@ private fun EmployeesSection(team: ManagerTeam) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                Text(
-                    text = "Employees (${employeeList.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // The team sits on a soft panel so it reads as one group.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AppShapes.Medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "Employees (${employeeList.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(4.dp))
 
-                employeeList.forEachIndexed { index, employee ->
-                    Reveal(index = index.coerceAtMost(6)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Avatar(name = employee.name, tone = Tone.Tertiary, size = 36.dp)
+                    employeeList.forEachIndexed { index, employee ->
+                        Reveal(index = index.coerceAtMost(6)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Avatar(name = employee.name, tone = Tone.Tertiary, size = 36.dp)
 
-                            Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(12.dp))
 
-                            Column {
-                                Text(
-                                    text = employee.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = employee.email,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column {
+                                    Text(
+                                        text = employee.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = employee.email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -597,23 +643,31 @@ private fun SkeletonTeamCard() {
             Spacer(Modifier.width(Dimens.Gap))
 
             Column {
-                SkeletonBlock(Modifier
-                    .width(150.dp)
-                    .height(18.dp))
+                SkeletonBlock(
+                    Modifier
+                        .width(150.dp)
+                        .height(18.dp)
+                )
                 Spacer(Modifier.height(8.dp))
-                SkeletonBlock(Modifier
-                    .width(210.dp)
-                    .height(12.dp))
+                SkeletonBlock(
+                    Modifier
+                        .width(210.dp)
+                        .height(12.dp)
+                )
             }
         }
 
         Spacer(Modifier.height(20.dp))
-        SkeletonBlock(Modifier
-            .fillMaxWidth()
-            .height(14.dp))
+        SkeletonBlock(
+            Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+        )
         Spacer(Modifier.height(8.dp))
-        SkeletonBlock(Modifier
-            .fillMaxWidth(0.7f)
-            .height(14.dp))
+        SkeletonBlock(
+            Modifier
+                .fillMaxWidth(0.7f)
+                .height(14.dp)
+        )
     }
 }
